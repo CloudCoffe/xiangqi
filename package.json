@@ -1,0 +1,26 @@
+{
+  "name": "xiangqi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Xiangqi (Chinese chess) reverse-engineered rebuild: Cocos Creator 3.8.8 client + pure TypeScript rules core",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:web": "node scripts/build-web.mjs",
+    "build:web:strict": "node scripts/build-web.mjs --strict",
+    "creator:find": "node scripts/find-creator.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.37.0",
+    "eslint": "^9.37.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

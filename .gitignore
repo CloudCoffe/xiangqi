@@ -1,2 +1,15 @@
 ﻿/apk/
 /.orca-tmp/
+
+# Node / tooling
+node_modules/
+coverage/
+*.log
+npm-debug.log*
+
+# Cocos Creator generated output
+client/build/
+client/temp/
+client/library/
+client/local/
+client/profiles/

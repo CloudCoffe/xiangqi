@@ -1,0 +1,10 @@
+{
+  "name": "xiangqi-client",
+  "uuid": "f1f6d0cd-63a4-4d5d-893d-64cb35e9552d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Xiangqi (Chinese chess) Cocos Creator 3.8.8 client project",
+  "creator": {
+    "version": "3.8.8"
+  }
+}
