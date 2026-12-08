@@ -1,51 +1,200 @@
-﻿/**
- * Placeholder xq-ai implementation (P2).
+/**
+ * xq-ai facade.
  *
- * The frozen interfaces live in ../core/types.ts. This engine is intentionally
- * trivial: it returns the first legal move (or throws when none exist) so the
- * 40-step fake-data path has a valid, cancellable AI surface. Pikafish/UCI
- * lands in B5 without changing any signature.
+ * Pikafish is used when the host supplies resources and a UCI transport. The
+ * public AiEngine methods stay exactly as frozen in core/types.ts. Any missing
+ * resource, startup failure, search timeout or invalid engine move falls back
+ * to a random legal move; only an AbortSignal rejection is propagated without a
+ * fallback.
  */
 import type { AiEngine, AiOptions, Move, Position, RuleEngine } from '../core/types';
 import { FakeRuleEngine } from '../core/rule-engine';
+import {
+  PikafishEngine,
+  isAbortError,
+  makeAbortError,
+} from './pikafish-engine';
+import type {
+  PikafishResourceLoader,
+  PikafishTransportFactory,
+} from './uci-transport';
 
-function makeAbortError(): Error {
-  if (typeof DOMException !== 'undefined') {
-    return new DOMException('aborted', 'AbortError');
-  }
-  const error = new Error('aborted');
-  error.name = 'AbortError';
-  return error;
+export interface SimpleAiOptions {
+  loadResources?: PikafishResourceLoader;
+  createTransport?: PikafishTransportFactory;
+  startupTimeoutMs?: number;
+  random?: () => number;
 }
 
 /**
- * Deterministic placeholder AI: legal-move legality is delegated to the
- * supplied RuleEngine, so it keeps working once the real engine arrives.
+ * Convert the project's 0..89 board coordinates to standard Xiangqi UCI.
+ * Square 0 is the black-left square on FEN rank 9; UCI rank 0 is red's side.
+ */
+export function squareToUci(square: number): string {
+  if (!Number.isInteger(square) || square < 0 || square >= 90) {
+    throw new Error(`invalid square for UCI: ${String(square)}`);
+  }
+  const file = String.fromCharCode('a'.charCodeAt(0) + (square % 9));
+  const rank = 9 - Math.floor(square / 9);
+  return file + String(rank);
+}
+
+export function parseUciSquare(text: string): number {
+  const match = /^([a-i])([0-9])$/.exec(text);
+  if (match === null) {
+    throw new Error(`invalid UCI square: ${text}`);
+  }
+  const file = match[1].charCodeAt(0) - 'a'.charCodeAt(0);
+  const rank = Number(match[2]);
+  if (rank < 0 || rank > 9) {
+    throw new Error(`invalid UCI square: ${text}`);
+  }
+  return (9 - rank) * 9 + file;
+}
+
+export function moveToUci(move: Pick<Move, 'from' | 'to'>): string {
+  return squareToUci(move.from) + squareToUci(move.to);
+}
+
+export function parseUciMove(text: string): Move {
+  const match = /^([a-i][0-9])([a-i][0-9])$/.exec(text.trim().toLowerCase());
+  if (match === null) {
+    throw new Error(`invalid UCI move: ${text}`);
+  }
+  return { from: parseUciSquare(match[1]), to: parseUciSquare(match[2]) };
+}
+
+function cloneMove(move: Move): Move {
+  return move.capture === undefined
+    ? { from: move.from, to: move.to }
+    : { from: move.from, to: move.to, capture: move.capture };
+}
+
+function matchingLegalMove(candidate: Move, legalMoves: readonly Move[]): Move | null {
+  for (const legal of legalMoves) {
+    if (legal.from === candidate.from && legal.to === candidate.to) {
+      return cloneMove(legal);
+    }
+  }
+  return null;
+}
+
+/**
+ * Default AI implementation. With no injected Pikafish factory it behaves as a
+ * valid random legal-move engine, which also makes tests and offline startup
+ * deterministic and non-blocking.
  */
 export class SimpleAi implements AiEngine {
   private readonly engine: RuleEngine;
+  private readonly pikafishOptions: SimpleAiOptions;
+  private readonly random: () => number;
+  private pikafish: PikafishEngine | null = null;
+  private initPromise: Promise<void> | null = null;
+  private disposed = false;
 
-  constructor(engine: RuleEngine = new FakeRuleEngine()) {
+  constructor(engine: RuleEngine = new FakeRuleEngine(), options: SimpleAiOptions = {}) {
     this.engine = engine;
+    this.pikafishOptions = options;
+    this.random = options.random ?? Math.random;
   }
 
   async init(): Promise<void> {
-    // Nothing to initialise for the placeholder engine.
+    if (this.disposed) {
+      throw new Error('AI engine has been disposed');
+    }
+    if (this.pikafish !== null) {
+      return;
+    }
+    if (this.initPromise !== null) {
+      return this.initPromise;
+    }
+    const attempt = (async (): Promise<void> => {
+      const backend = new PikafishEngine({
+        loadResources: this.pikafishOptions.loadResources,
+        createTransport: this.pikafishOptions.createTransport,
+        startupTimeoutMs: this.pikafishOptions.startupTimeoutMs,
+      });
+      this.pikafish = backend;
+      await backend.init();
+    })();
+    this.initPromise = attempt;
+    try {
+      await attempt;
+    } finally {
+      if (this.initPromise === attempt) {
+        this.initPromise = null;
+      }
+    }
   }
 
   async bestMove(p: Position, o: AiOptions): Promise<Move> {
     if (o.signal !== undefined && o.signal.aborted) {
       throw makeAbortError();
     }
-    const moves = this.engine.legalMoves(p);
-    if (moves.length === 0) {
+    if (this.disposed) {
+      throw new Error('AI engine has been disposed');
+    }
+    await this.init();
+    if (o.signal !== undefined && o.signal.aborted) {
+      throw makeAbortError();
+    }
+    if (this.disposed) {
+      throw new Error('AI engine has been disposed');
+    }
+
+    const legalMoves = this.engine.legalMoves(p);
+    if (legalMoves.length === 0) {
       throw new Error('no legal moves available');
     }
-    const chosen = moves[0];
-    return { from: chosen.from, to: chosen.to, ...(chosen.capture !== undefined ? { capture: chosen.capture } : {}) };
+
+    const backend = this.pikafish;
+    if (backend !== null && backend.available) {
+      try {
+        const uci = await backend.bestMove(p.fen, o.timeMs, o.signal);
+        if (uci !== null) {
+          const parsed = parseUciMove(uci);
+          const legal = matchingLegalMove(parsed, legalMoves);
+          if (legal !== null) {
+            return legal;
+          }
+        }
+      } catch (error) {
+        if (isAbortError(error)) {
+          throw error;
+        }
+        if (this.disposed) {
+          throw new Error('AI engine has been disposed');
+        }
+        // Timeout, malformed output and process loss all use the legal fallback.
+      }
+    }
+
+    return this.randomLegalMove(legalMoves);
   }
 
+  /** Synchronous interface method; cleanup continues in the background. */
   dispose(): void {
-    // Nothing to release for the placeholder engine.
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.pikafish?.dispose();
+  }
+
+  /** Process id for diagnostics and residue tests; null without a live engine. */
+  get processId(): number | null {
+    return this.pikafish?.processId ?? null;
+  }
+
+  /** Allows hosts/tests to await the process reaping that dispose() starts. */
+  whenClosed(): Promise<void> {
+    return this.pikafish?.whenClosed() ?? Promise.resolve();
+  }
+
+  private randomLegalMove(legalMoves: readonly Move[]): Move {
+    const raw = this.random();
+    const bounded = Number.isFinite(raw) ? Math.min(0.999999999, Math.max(0, raw)) : 0;
+    const index = Math.min(legalMoves.length - 1, Math.floor(bounded * legalMoves.length));
+    return cloneMove(legalMoves[index]);
   }
 }
