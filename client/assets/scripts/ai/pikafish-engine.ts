@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   PikafishResourceLoader,
   PikafishTransportFactory,
   UciTransport,
@@ -105,14 +105,14 @@ export class PikafishEngine {
     }
   }
 
-  async bestMove(fen: string, timeMs: number, signal?: AbortSignal): Promise<string | null> {
+  async bestMove(fen: string, timeMs: number, signal?: AbortSignal, depth = 0): Promise<string | null> {
     if (signal !== undefined && signal.aborted) {
       throw makeAbortError();
     }
     if (this.disposed) {
       throw new Error('Pikafish engine has been disposed');
     }
-    const operation = () => this.search(fen, timeMs, signal);
+    const operation = () => this.search(fen, timeMs, signal, depth);
     const result = this.operationQueue.then(operation, operation);
     this.operationQueue = result.then(
       () => undefined,
@@ -196,7 +196,7 @@ export class PikafishEngine {
     }
   }
 
-  private async search(fen: string, timeMs: number, signal?: AbortSignal): Promise<string | null> {
+  private async search(fen: string, timeMs: number, signal?: AbortSignal, depth = 0): Promise<string | null> {
     if (signal !== undefined && signal.aborted) {
       throw makeAbortError();
     }
@@ -226,7 +226,8 @@ export class PikafishEngine {
     );
     try {
       transport.write('position fen ' + sanitizeUciValue(fen));
-      transport.write('go movetime ' + timeoutMs);
+      const depthClause = depth > 0 ? ' depth ' + Math.floor(depth) : '';
+      transport.write('go movetime ' + timeoutMs + depthClause);
     } catch {
       await this.closeTransport();
       return null;
