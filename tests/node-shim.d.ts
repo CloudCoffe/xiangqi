@@ -14,6 +14,15 @@ declare module 'node:path' {
   export function join(...parts: string[]): string;
 }
 
+declare module 'node:crypto' {
+  interface Hash {
+    update(data: string, inputEncoding?: string): Hash;
+    digest(encoding: 'hex'): string;
+  }
+
+  export function createHash(algorithm: string): Hash;
+}
+
 declare const process: {
   argv: string[];
   exitCode?: number;
