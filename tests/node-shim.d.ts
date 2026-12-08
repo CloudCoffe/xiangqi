@@ -3,12 +3,27 @@
 // cover only the globals the harness touches, so `types: []` still typechecks.
 declare const __dirname: string;
 
-declare const require: (id: string) => any;
+declare module 'node:fs' {
+  export function mkdirSync(target: string, options?: { recursive?: boolean }): void;
+  export function writeFileSync(target: string, data: string, encoding: string): void;
+  export function readFileSync(target: string, encoding: string): string;
+}
+
+declare module 'node:path' {
+  export function resolve(...parts: string[]): string;
+  export function join(...parts: string[]): string;
+}
 
 declare const process: {
   argv: string[];
   exitCode?: number;
   exit(code?: number): never;
+  execPath: string;
+  platform: string;
+  env: Record<string, string | undefined>;
+  pid: number;
+  cwd(): string;
+  kill(pid: number, signal?: string | number): boolean;
   stdout: { write(chunk: string): boolean };
   stderr: { write(chunk: string): boolean };
 };

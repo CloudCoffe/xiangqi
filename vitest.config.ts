@@ -18,7 +18,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['client/tests/**/*.test.ts'],
+    include: ['client/tests/**/*.test.ts', 'scripts/tests/**/*.test.mjs'],
     reporters: ['default'],
   },
 });

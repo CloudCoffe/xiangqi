@@ -1,4 +1,4 @@
-﻿/**
+/**
  * P2 acceptance smoke harness (dependency-free, deterministic).
  *
  * Proves: Section 5 types compile (see contract.ts), a fake/random game runs
@@ -13,13 +13,8 @@ import { FakeGameSession, FakeReplay, MemorySaveStore } from '../client/assets/s
 import { NoopOnlineSession } from '../client/assets/scripts/core/online-session';
 import { SimpleAi } from '../client/assets/scripts/ai/simple-ai';
 import type { Move, Position, SaveGame } from '../client/assets/scripts/core/types';
-
-const fs: {
-  mkdirSync(target: string, options?: { recursive?: boolean }): void;
-  writeFileSync(target: string, data: string, encoding: string): void;
-  readFileSync(target: string, encoding: string): string;
-} = require('fs');
-const path: { resolve(...parts: string[]): string } = require('path');
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const SEED = 0xc0ffee;
 const STEPS = 40;

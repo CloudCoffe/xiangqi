@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Locate a Cocos Creator 3.8.8 installation.
  *

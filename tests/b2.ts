@@ -1,5 +1,5 @@
 import { FakeRuleEngine } from '../client/assets/scripts/core/rule-engine';
-import type { Piece, PieceKind, Position, Side } from '../client/assets/scripts/core/types';
+import type { PieceKind, Position, Side } from '../client/assets/scripts/core/types';
 
 const engine = new FakeRuleEngine();
 let checks = 0;
