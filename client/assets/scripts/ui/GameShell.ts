@@ -15,7 +15,7 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { Move } from '../core/types';
+import type { Move, SaveGame } from '../core/types';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import { AI_DIFFICULTY_LABELS, type KeyValueStorage } from './shell/AppSettingsModel';
@@ -26,6 +26,8 @@ import type { GameHudModel } from './shell/GameHudModel';
 import { GameHudView } from './shell/GameHudView';
 import { MainMenuView } from './shell/MainMenuView';
 import { ModeGateView } from './shell/ModeGateView';
+import { ReplayTimelineModel, type ReplayTimelineState } from './shell/ReplayTimelineModel';
+import { ReplayView } from './shell/ReplayView';
 import { createRuntimeStorage } from './shell/RuntimeStorage';
 import { SettingsView } from './shell/SettingsView';
 
@@ -85,6 +87,7 @@ export class GameShell {
   readonly board: BoardView;
   readonly hud: GameHudModel;
   readonly app: FrontendAppModel;
+  readonly adapter: CoreGameAdapter;
   private readonly background: Graphics;
   private readonly gameScreen: Node;
   private readonly panel: Graphics;
@@ -97,6 +100,10 @@ export class GameShell {
   private readonly menuView: MainMenuView;
   private readonly settingsView: SettingsView;
   private readonly gateView: ModeGateView;
+  private readonly replayView: ReplayView;
+  private replayModel: ReplayTimelineModel | null = null;
+  private replayUnsubscribe: (() => void) | null = null;
+  private replayModeValue = false;
   private viewportWidth = 640;
   private viewportHeight = 1136;
   private renderedFen = '';
@@ -106,6 +113,7 @@ export class GameShell {
     adapter: CoreGameAdapter = createCoreGameAdapter(),
     storage: KeyValueStorage = createRuntimeStorage(),
   ) {
+    this.adapter = adapter;
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'XiangqiAppShell', 640, 1136);
@@ -181,6 +189,9 @@ export class GameShell {
       onCancelClear: () => this.app.settings.cancelClearData(),
     });
     this.gateView = new ModeGateView(this.root, () => this.app.backToMenu());
+    this.replayView = new ReplayView(this.root, (command) => {
+      this.replayModel?.execute(command);
+    });
 
     this.app.subscribe((state) => this.renderApp(state));
     this.app.settings.subscribe((settings) => {
@@ -192,9 +203,56 @@ export class GameShell {
     this.renderApp(this.app.state);
   }
 
+  get replayMode(): boolean {
+    return this.replayModeValue;
+  }
+
+  /**
+   * F5 seam: load a recorded SaveGame through CoreGameAdapter -> Replay.
+   * Replay rendering never mutates the live GameSession.
+   */
+  openReplay(record: SaveGame): ReplayTimelineState {
+    const model = new ReplayTimelineModel(record, this.adapter);
+    this.replayUnsubscribe?.();
+    this.replayModel = model;
+    this.replayModeValue = true;
+    this.hudView.node.active = false;
+    this.replayView.node.active = true;
+    this.board.setInteractionEnabled(false);
+    this.title.string = '象棋 · 棋谱回放';
+    this.subtitle.string = 'F5 · 逐步复盘';
+
+    const render = (state: ReplayTimelineState): void => {
+      this.replayView.render(state);
+      this.board.setDisplayPosition(state.position);
+      this.renderedFen = state.position.fen;
+    };
+    this.replayUnsubscribe = model.subscribe(render);
+    render(model.state);
+    return model.state;
+  }
+
+  /** Return the board and HUD to the unchanged live session. */
+  closeReplay(): void {
+    if (!this.replayModeValue) {
+      return;
+    }
+    this.replayUnsubscribe?.();
+    this.replayUnsubscribe = null;
+    this.replayModel = null;
+    this.replayModeValue = false;
+    this.replayView.node.active = false;
+    this.hudView.node.active = true;
+    this.board.setInteractionEnabled(true);
+    this.title.string = '象棋 · 单机对局';
+    this.subtitle.string = 'M1 · 人机闭环';
+    this.renderedFen = this.hud.state.position.fen;
+    this.hudView.render(this.hud.state);
+  }
+
   /** F2/F3 seam: every move advances the canonical HUD/session exactly once. */
   playMove(move: Move): boolean {
-    if (this.app.route !== 'pve') {
+    if (this.app.route !== 'pve' || this.replayModeValue) {
       return false;
     }
     const result = this.hud.playMove(move);
@@ -205,7 +263,7 @@ export class GameShell {
   }
 
   tick(): void {
-    if (this.app.route === 'pve') {
+    if (this.app.route === 'pve' && !this.replayModeValue) {
       this.hud.tick();
     }
   }
@@ -260,6 +318,7 @@ export class GameShell {
     this.menuView.resize(this.viewportWidth, this.viewportHeight);
     this.settingsView.resize(this.viewportWidth, this.viewportHeight);
     this.gateView.resize(this.viewportWidth, this.viewportHeight);
+    this.replayView.resize(this.viewportWidth, this.viewportHeight);
   }
 
   private renderApp(state: FrontendAppState): void {

@@ -7,13 +7,14 @@
  * Position, move history and undo.
  */
 import { FakeRuleEngine, clonePosition } from '../../core/rule-engine';
-import { FakeGameSession } from '../../core/session';
+import { FakeGameSession, FakeReplay } from '../../core/session';
 import type {
   GameResult,
   GameSession,
   Move,
   Piece,
   Position,
+  Replay,
   RuleEngine,
   SaveGame,
 } from '../../core/types';
@@ -50,6 +51,8 @@ export interface CoreGameAdapter extends CoreMoveAuthority {
   readonly initialPosition: Position;
   readonly result: GameResult;
   start(config?: CoreStartConfig): void;
+  /** Instantiate the frozen v1 Replay contract for one recorded game. */
+  createReplay(record: SaveGame): Replay;
   legalMoves(from?: number): Move[];
   toChinese(move: Move, before: Position): string;
   play(move: Move): CoreMoveOutcome;
@@ -114,6 +117,12 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
   start(config: CoreStartConfig = DEFAULT_START): void {
     this.session.start(config);
     this.resultValue = { type: 'none' };
+  }
+
+  createReplay(record: SaveGame): Replay {
+    const replay = new FakeReplay(this.engine);
+    replay.load(record);
+    return replay;
   }
 
   legalMoves(from?: number): Move[] {
