@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import { findCreator } from './find-creator.mjs';
 import {
+  applyAndroidBuildProfile,
+  getRepositoryAndroidChannel,
+  loadExportedAndroidBuildProfile,
+} from './lib/android-packaging.mjs';
+import {
   BuildConfigError,
   TARGET_VERSION,
   createCocosBuildConfig,
@@ -23,6 +28,7 @@ function usage() {
     '  --non-production-fallback  Emit the clearly labelled static web placeholder',
     '                             when Cocos Creator is absent (web-mobile only).',
     '  --no-creator-discovery     Disable installation discovery; useful for tests.',
+    '  --channel <id>             Select a configured Android channel (Android only).',
     '  --strict                   Compatibility flag; production builds are strict by default.',
     '  --help                     Show this help.',
   ].join('\n');
@@ -31,18 +37,43 @@ function usage() {
 export function parseArgs(argv) {
   const parsed = {
     target: null,
+    channel: null,
     nonProductionFallback: false,
     noCreatorDiscovery: false,
     help: false,
   };
 
-  for (const arg of argv) {
+  for (let argIndex = 0; argIndex < argv.length; argIndex += 1) {
+    const arg = argv[argIndex];
     if (arg === '--help' || arg === '-h') {
       parsed.help = true;
       continue;
     }
     if (arg === '--non-production-fallback') {
       parsed.nonProductionFallback = true;
+      continue;
+    }
+    if (arg === '--channel') {
+      const value = argv[argIndex + 1];
+      if (value === undefined || value.startsWith('-')) {
+        throw new BuildConfigError('--channel requires an Android channel id.', 'INVALID_ANDROID_CHANNEL');
+      }
+      if (parsed.channel !== null) {
+        throw new BuildConfigError('Only one Android channel may be selected.', 'INVALID_ANDROID_CHANNEL');
+      }
+      parsed.channel = value;
+      argIndex += 1;
+      continue;
+    }
+    if (arg.startsWith('--channel=')) {
+      const value = arg.slice('--channel='.length);
+      if (value === '') {
+        throw new BuildConfigError('--channel requires an Android channel id.', 'INVALID_ANDROID_CHANNEL');
+      }
+      if (parsed.channel !== null) {
+        throw new BuildConfigError('Only one Android channel may be selected.', 'INVALID_ANDROID_CHANNEL');
+      }
+      parsed.channel = value;
       continue;
     }
     if (arg === '--no-creator-discovery') {
@@ -66,6 +97,9 @@ export function parseArgs(argv) {
       throw new BuildConfigError(`A build target is required.\n\n${usage()}`, 'INVALID_BUILD_TARGET');
     }
     resolveBuildTarget(parsed.target);
+    if (parsed.channel !== null && parsed.target !== 'android') {
+      throw new BuildConfigError('--channel is valid only for the Android build target.', 'INVALID_ANDROID_CHANNEL');
+    }
   }
   return parsed;
 }
@@ -135,7 +169,7 @@ function hasDirectoryEntries(directory) {
   }
 }
 
-function writeVersionMetadata(outDir, target, version, generator) {
+function writeVersionMetadata(outDir, target, version, generator, androidChannel = null) {
   const metadata = {
     schemaVersion: 1,
     target: target.key,
@@ -144,6 +178,17 @@ function writeVersionMetadata(outDir, target, version, generator) {
     versionCode: version.versionCode,
     buildId: version.buildId,
     commit: version.commit,
+    ...(androidChannel === null
+      ? {}
+      : {
+          androidChannel: {
+            id: androidChannel.id,
+            displayName: androidChannel.displayName,
+            packageName: androidChannel.packageName,
+            outputName: androidChannel.outputName,
+            source: androidChannel.source,
+          },
+        }),
   };
   writeFileSync(path.join(outDir, 'build-version.json'), `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
 }
@@ -214,7 +259,12 @@ export function executeBuild(options = {}) {
   const target = resolveBuildTarget(options.target);
   const buildRoot = options.buildRoot ?? path.join(repoRoot, 'client', 'build');
   const clientDir = path.join(repoRoot, 'client');
-  const outDir = path.join(buildRoot, target.outputName);
+  const env = options.env ?? process.env;
+  const androidChannel = target.key === 'android'
+    ? getRepositoryAndroidChannel(repoRoot, { channel: options.channel ?? undefined, env })
+    : null;
+  const outputName = androidChannel?.outputName ?? target.outputName;
+  const outDir = path.join(buildRoot, outputName);
   const nonProductionFallback = options.nonProductionFallback === true;
 
   if (nonProductionFallback && target.key !== 'web-mobile') {
@@ -225,10 +275,11 @@ export function executeBuild(options = {}) {
   }
 
   const version = options.version ?? getRepositoryBuildVersion(repoRoot, {
-    env: options.env ?? process.env,
+    env,
     gitCommit: options.gitCommit,
   });
-  console.log(`[build:${target.key}] version=${version.versionName} code=${version.versionCode} buildId=${version.buildId}`);
+  const channelSuffix = androidChannel === null ? '' : ` channel=${androidChannel.id}`;
+  console.log(`[build:${target.key}] version=${version.versionName} code=${version.versionCode} buildId=${version.buildId}${channelSuffix}`);
 
   const creator = options.creator === undefined
     ? (options.noCreatorDiscovery ? null : findCreator())
@@ -263,11 +314,21 @@ export function executeBuild(options = {}) {
     );
   }
 
+  let buildConfig = createCocosBuildConfig(target, version, { androidChannel });
+  let buildProfilePath = null;
+  if (androidChannel !== null && env.XQ_ANDROID_BUILD_PROFILE) {
+    buildProfilePath = path.resolve(repoRoot, env.XQ_ANDROID_BUILD_PROFILE);
+    const exportedProfile = loadExportedAndroidBuildProfile(buildProfilePath, androidChannel, version);
+    buildConfig = applyAndroidBuildProfile(exportedProfile, buildConfig, androidChannel, version, buildProfilePath);
+  }
+
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(buildRoot, { recursive: true });
   const configPath = path.join(buildRoot, `.build-config-${target.key}.json`);
-  const buildConfig = createCocosBuildConfig(target, version);
   writeFileSync(configPath, `${JSON.stringify(buildConfig, null, 2)}\n`, 'utf8');
+  if (buildProfilePath !== null) {
+    console.log(`[build:${target.key}] Applied exported profile: ${path.relative(repoRoot, buildProfilePath)}`);
+  }
 
   runCreatorBuild({ executable, target, repoRoot, clientDir, configPath, versionName: version.versionName });
 
@@ -289,7 +350,7 @@ export function executeBuild(options = {}) {
     injectWebVersion(indexFile, version);
   }
 
-  writeVersionMetadata(outDir, target, version, 'cocos-creator');
+  writeVersionMetadata(outDir, target, version, 'cocos-creator', androidChannel);
   console.log(`[build:${target.key}] BUILD_MODE=cocos-creator`);
   console.log(`[build:${target.key}] Output: ${path.relative(repoRoot, outDir)}`);
   return { mode: 'cocos-creator', outputDir: outDir, version };

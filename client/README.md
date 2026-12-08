@@ -54,6 +54,60 @@ The exact native APK/installable output still depends on the local Cocos
 Creator, Android SDK/NDK and Gradle environment and is intentionally not
 claimed by the CI skeleton.
 
+## Android channel and packaging preparation (F8)
+
+F8 keeps the Android channel inputs separate from the P3 version-injection
+implementation. `client/config/android-channels.json` defines `dev` and
+`release`; both keep the approved P3 package name and receive the exact same
+`versionName`, `versionCode` and `buildId`. The default `dev` output remains
+`client/build/android`; `release` uses `client/build/android-release` so two
+channel builds cannot overwrite each other.
+
+Select a channel with either form:
+
+```sh
+XQ_ANDROID_CHANNEL=release npm run build:android
+npm run build:android -- --channel release
+```
+
+Channel selection is Android-only. Web builds do not read
+`XQ_ANDROID_CHANNEL` and passing `--channel` to a web build is an error. The
+Android `build-version.json` records the selected channel after a real Creator
+build; it is not written by the validation-only commands.
+
+```sh
+npm run android:config:validate
+npm run android:config:validate -- --channel release
+npm run android:creator:check
+```
+
+The first two commands validate channel/version/profile-scaffold consistency
+without producing an artifact. `android:creator:check` is the acceptance gate:
+it currently exits non-zero because the Creator-generated inputs below are
+absent. That failure is expected preparation evidence, not an APK build.
+
+`client/config/android-build-profile.scaffold.json` documents the profile and
+native-template handoff. It is not an exported Creator profile and must not be
+treated as one. Validation checks the default profile location; a real build
+applies an exported profile only when `XQ_ANDROID_BUILD_PROFILE` is set, and
+P3 keeps platform, output, package and version fields authoritative. The missing
+generated inputs are:
+
+- the Cocos Creator 3.8.8 Android build profile exported from the Build panel
+  (default location `profiles/v2/packages/builder.json`, override with
+  `XQ_ANDROID_BUILD_PROFILE`);
+- Creator-generated `native/engine/common` and `native/engine/android`
+  template directories;
+- the generated Gradle project files `proj/gradle.properties`,
+  `proj/app/build.gradle` and `proj/app/src/main/AndroidManifest.xml` under
+  the selected channel output directory;
+- the local Android SDK, NDK, JDK/Gradle environment and release signing
+  configuration supplied outside source control.
+
+Until those inputs exist and pass `android:creator:check`, installation,
+launch, crash-free startup and on-device displayed-version acceptance remain
+pending. The web-only fallback is never an Android export.
+
 ## Pull-request gates
 
 `.github/workflows/pr-gates.yml` runs `npm ci`, `npm run lint`,

@@ -167,12 +167,13 @@ export function getRepositoryBuildVersion(repoRoot, options = {}) {
   });
 }
 
-export function createCocosBuildConfig(targetValue, version) {
+export function createCocosBuildConfig(targetValue, version, options = {}) {
   const target = resolveBuildTarget(typeof targetValue === 'string' ? targetValue : targetValue.key);
+  const androidChannel = target.key === 'android' ? options.androidChannel ?? null : null;
   const common = {
     platform: target.cocosPlatform,
     buildPath: 'project://build',
-    outputName: target.outputName,
+    outputName: androidChannel?.outputName ?? target.outputName,
     name: `Xiangqi ${version.versionName}`,
     debug: false,
     md5Cache: false,
@@ -187,7 +188,7 @@ export function createCocosBuildConfig(targetValue, version) {
     ...common,
     packages: {
       android: {
-        packageName: DEFAULT_ANDROID_PACKAGE,
+        packageName: androidChannel?.packageName ?? DEFAULT_ANDROID_PACKAGE,
         versionName: version.versionName,
         versionCode: version.versionCode,
       },

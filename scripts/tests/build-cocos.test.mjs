@@ -13,13 +13,12 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const buildScript = path.join(repoRoot, 'scripts', 'build-cocos.mjs');
 
 function runCli(args) {
+  const env = { ...process.env, COCOS_CREATOR_PATH: '' };
+  delete env.XQ_ANDROID_CHANNEL;
   return spawnSync(process.execPath, [buildScript, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      COCOS_CREATOR_PATH: '',
-    },
+    env,
   });
 }
 
@@ -92,6 +91,25 @@ describe('build command contracts', () => {
         creator: null,
       })).toThrow(/production Android build requires Cocos Creator 3\.8\.8/);
       expect(existsSync(path.join(tempRoot, 'android'))).toBe(false);
+    } finally {
+      if (tempRoot.startsWith(tmpdir())) {
+        rmSync(tempRoot, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('keeps channel-specific Android failure free of an output directory', () => {
+    const tempRoot = mkdtempSync(path.join(tmpdir(), 'xq-f8-channel-strict-'));
+
+    try {
+      expect(() => executeBuild({
+        repoRoot,
+        buildRoot: tempRoot,
+        target: 'android',
+        channel: 'release',
+        creator: null,
+      })).toThrow(/production Android build requires Cocos Creator 3\.8\.8/);
+      expect(existsSync(path.join(tempRoot, 'android-release'))).toBe(false);
     } finally {
       if (tempRoot.startsWith(tmpdir())) {
         rmSync(tempRoot, { recursive: true, force: true });
