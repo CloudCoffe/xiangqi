@@ -175,4 +175,27 @@ describe('F3 session-backed HUD', () => {
       detail: '长将判和',
     });
   });
+
+  it('reuses move and notation snapshots across timer-only state reads', () => {
+    const harness = setup();
+    harness.advance(1000);
+    expect(harness.model.playMove(SIX_MOVES[0]).ok).toBe(true);
+    const first = harness.model.state;
+
+    harness.advance(500);
+    harness.model.tick();
+    const second = harness.model.state;
+    expect(second.elapsedMs).toBe(1500);
+    expect(second.moves).toBe(first.moves);
+    expect(second.notationText).toBe(first.notationText);
+
+    harness.advance(1000);
+    harness.model.tick();
+    expect(harness.model.state.moves).toBe(first.moves);
+
+    expect(harness.model.playMove(SIX_MOVES[1]).ok).toBe(true);
+    const afterMove = harness.model.state;
+    expect(afterMove.moves).not.toBe(first.moves);
+    expect(afterMove.moves).toHaveLength(2);
+  });
 });
