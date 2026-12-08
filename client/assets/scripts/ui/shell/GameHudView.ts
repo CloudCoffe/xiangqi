@@ -121,10 +121,12 @@ export class GameHudView {
   private readonly acceptDrawNode: Node;
   private readonly declineDrawNode: Node;
   private readonly restartNode: Node;
+  private readonly returnToMenuNode: Node;
+  private readonly returnToMenuAvailable: boolean;
   private viewportWidth = 640;
   private viewportHeight = 1136;
 
-  constructor(parent: Node, model: GameHudModel) {
+  constructor(parent: Node, model: GameHudModel, onReturnToMenu?: () => void) {
     this.node = createNode(parent, 'F3Hud', 640, 1136);
     this.status = createLabel(this.node, 'TurnStatus', '红方行棋', 22, GOLD, 560, 32);
     this.meta = createLabel(this.node, 'HudMeta', '步数 0 · 用时 00:00', 17, MUTED, 560, 26);
@@ -159,7 +161,12 @@ export class GameHudView {
     }, 158).node;
     this.restartNode = createButton(this.modal, 'RestartButton', '再来一局', () => {
       model.execute('restart');
-    }, 158).node;
+    }, 140).node;
+    this.returnToMenuAvailable = onReturnToMenu !== undefined;
+    this.returnToMenuNode = createButton(this.modal, 'ReturnToMenuButton', '主菜单', () => {
+      onReturnToMenu?.();
+    }, 140).node;
+    this.returnToMenuNode.active = this.returnToMenuAvailable;
     this.overlay.active = false;
 
     this.resize(640, 1136);
@@ -185,12 +192,14 @@ export class GameHudView {
       this.acceptDrawNode.active = true;
       this.declineDrawNode.active = true;
       this.restartNode.active = false;
+      this.returnToMenuNode.active = false;
     } else {
       this.overlayTitle.string = state.resultPresentation?.headline ?? '对局结束';
       this.overlayDetail.string = state.resultPresentation?.detail ?? '对局结束';
       this.acceptDrawNode.active = false;
       this.declineDrawNode.active = false;
       this.restartNode.active = true;
+      this.returnToMenuNode.active = this.returnToMenuAvailable;
     }
   }
 
@@ -244,7 +253,8 @@ export class GameHudView {
     this.overlayDetail.node.setPosition(0, 10, 0);
     this.acceptDrawNode.setPosition(-86, -70, 0);
     this.declineDrawNode.setPosition(86, -70, 0);
-    this.restartNode.setPosition(0, -70, 0);
+    this.restartNode.setPosition(-84, -70, 0);
+    this.returnToMenuNode.setPosition(84, -70, 0);
   }
 
   private setButtonEnabled(button: HudButton, enabled: boolean): void {

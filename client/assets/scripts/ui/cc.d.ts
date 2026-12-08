@@ -122,6 +122,18 @@ declare module 'cc' {
     ccclass(name: string): ClassDecorator;
   };
 
+  export interface LocalStorage {
+    readonly length: number;
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
+    key(index: number): string | null;
+  }
+
+  export const sys: {
+    readonly localStorage: LocalStorage;
+  };
+
   export const Layers: {
     Enum: {
       readonly UI_2D: number;
