@@ -1,4 +1,4 @@
-/** Explicit dependency-gated destinations for F5/F6 entries that do not exist yet. */
+/** Explicit dependency/unsupported-state view for runtime-gated game modes. */
 import { Graphics, type Node } from 'cc';
 import {
   BUTTON_LOCKED,

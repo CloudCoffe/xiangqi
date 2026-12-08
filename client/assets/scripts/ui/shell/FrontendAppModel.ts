@@ -31,16 +31,16 @@ export const GAME_MODE_ENTRIES: readonly GameModeEntry[] = Object.freeze([
   {
     id: 'endgame',
     title: '残局闯关',
-    description: '残局列表与关卡流程尚未接入',
-    available: false,
-    dependency: 'B10 残局加载器 + F6 残局列表/闯关流程',
+    description: '从残局目录选择关卡并开始闯关',
+    available: true,
+    dependency: null,
   },
   {
     id: 'replay',
     title: '打谱复盘',
-    description: '棋谱回放与逐步复盘尚未接入',
-    available: false,
-    dependency: 'B7 中文记谱 + F5 复盘回放',
+    description: '从最近一局标准开局棋谱进入逐步复盘',
+    available: true,
+    dependency: null,
   },
 ] as const);
 
@@ -124,15 +124,19 @@ export class FrontendAppModel {
   }
 
   /** Route to one of the three entries, starting PvE on the canonical adapter. */
-  enterMode(mode: GameModeId): void {
+  enterMode(mode: GameModeId): boolean {
     const entry = this.modeEntries().find((candidate) => candidate.id === mode);
     if (entry === undefined) {
       throw new Error(`unknown game mode: ${mode}`);
     }
-    if (entry.available && mode === 'pve') {
+    if (!entry.available) {
+      return false;
+    }
+    if (mode === 'pve') {
       this.hud.start({ mode: 'pve', level: this.settings.state.aiDifficulty });
     }
     this.setRoute(mode);
+    return true;
   }
 
   /** Update dependency gates without changing the selected route. */

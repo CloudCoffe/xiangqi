@@ -16,12 +16,13 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { Move, SaveGame } from '../core/types';
+import type { Move, SaveGame, SaveStore } from '../core/types';
 import { defaultEndgameCatalog } from '../data/endgames';
+import { DurableSaveStore } from '../data/save-store';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import { AI_DIFFICULTY_LABELS, type KeyValueStorage } from './shell/AppSettingsModel';
-import type { CoreGameAdapter } from './shell/CoreGameAdapter';
+import type { CoreGameAdapter, CoreMoveOutcome } from './shell/CoreGameAdapter';
 import { createCoreGameAdapter } from './shell/CoreGameAdapter';
 import { EndgameFlowModel, type EndgameFlowState } from './shell/EndgameFlowModel';
 import { EndgameListView } from './shell/EndgameListView';
@@ -35,6 +36,11 @@ import { GameHudView } from './shell/GameHudView';
 import { MainMenuView } from './shell/MainMenuView';
 import { ModeGateView } from './shell/ModeGateView';
 import { ReplayTimelineModel, type ReplayTimelineState } from './shell/ReplayTimelineModel';
+import {
+  inspectReplaySave,
+  resolveReplaySave,
+  type ReplaySaveAvailability,
+} from './shell/ReplaySaveSource';
 import { ReplayView } from './shell/ReplayView';
 import { createRuntimeStorage } from './shell/RuntimeStorage';
 import { SettingsView } from './shell/SettingsView';
@@ -97,6 +103,8 @@ export class GameShell {
   readonly app: FrontendAppModel;
   readonly adapter: CoreGameAdapter;
   readonly flow: EndgameFlowModel;
+  private readonly saveStore: SaveStore;
+  private replayAvailabilityValue: ReplaySaveAvailability;
   private readonly background: Graphics;
   private readonly gameScreen: Node;
   private readonly panel: Graphics;
@@ -130,6 +138,12 @@ export class GameShell {
   ) {
     const endgameCatalog = defaultEndgameCatalog();
     this.adapter = adapter ?? createCoreGameAdapter({ endgames: endgameCatalog });
+    this.saveStore = new DurableSaveStore({
+      storage,
+      titleFor: (game) =>
+        game.mode === 'pve' ? '人机对战复盘' : game.mode === 'endgame' ? '残局闯关' : '棋谱复盘',
+    });
+    this.replayAvailabilityValue = resolveReplaySave(this.saveStore, this.adapter);
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'XiangqiAppShell', 640, 1136);
@@ -141,7 +155,10 @@ export class GameShell {
       storage,
       capabilities: {
         endgame: { available: false, dependency: '正在加载 B10 残局目录' },
-        replay: { available: false, dependency: '完成一局人机对战后可回放' },
+        replay: {
+          available: this.replayAvailabilityValue.available,
+          dependency: this.replayAvailabilityValue.reason,
+        },
       },
     });
     this.hud = this.app.hud;
@@ -178,7 +195,7 @@ export class GameShell {
       onSelectionChanged: (_selection: SelectionState) => {
         // BoardView renders selection; the HUD/session remains the sole authority.
       },
-      onMoveCommitted: (move: Move) => this.hud.playMove(move),
+      onMoveCommitted: (move: Move) => this.playMove(move),
     });
     this.gameScreen.addChild(this.board.node);
 
@@ -248,7 +265,8 @@ export class GameShell {
    * has no starting Position field.
    */
   openReplay(record: SaveGame): ReplayTimelineState | null {
-    if (record.mode === 'endgame') {
+    const availability = inspectReplaySave(record, this.adapter);
+    if (!availability.available) {
       this.flow.openReplay(record, () => undefined);
       return null;
     }
@@ -297,19 +315,29 @@ export class GameShell {
   }
 
   /** F2/F3 seam: every live move advances the canonical HUD/session once. */
-  playMove(move: Move): boolean {
+  playMove(move: Move): CoreMoveOutcome {
     const canPlay =
       !this.replayModeValue &&
       (this.app.route === 'pve' ||
         (this.app.route === 'endgame' && this.flow.state.phase === 'playing'));
     if (!canPlay) {
-      return false;
+      const position = this.hud.state.position;
+      return {
+        ok: false,
+        before: position,
+        after: position,
+        move: null,
+        captured: null,
+        result: this.hud.state.result,
+        fen: position.fen,
+      };
     }
     const result = this.hud.playMove(move);
     if (result.ok) {
       this.board.setPosition(this.hud.state.position);
+      this.persistPveReplaySave();
     }
-    return result.ok;
+    return result;
   }
 
   tick(): void {
@@ -392,6 +420,10 @@ export class GameShell {
   }
 
   private selectMode(mode: GameModeId): void {
+    const entry = this.app.state.modes.find((candidate) => candidate.id === mode);
+    if (entry === undefined || !entry.available) {
+      return;
+    }
     if (mode === 'pve') {
       this.app.enterMode('pve');
       return;
@@ -400,12 +432,12 @@ export class GameShell {
       this.app.enterMode('endgame');
       return;
     }
-    const record = this.adapter.snapshot();
-    if (record.mode === 'pve' && record.moves.length > 0) {
-      this.openReplay(record);
+    this.replayAvailabilityValue = resolveReplaySave(this.saveStore, this.adapter);
+    if (this.replayAvailabilityValue.available && this.replayAvailabilityValue.save !== null) {
+      this.openReplay(this.replayAvailabilityValue.save);
       return;
     }
-    this.app.enterMode('replay');
+    this.refreshModeCapabilities();
   }
 
   private handleBack(): void {
@@ -498,7 +530,7 @@ export class GameShell {
       const replayCapability = state.modes.find((entry) => entry.id === 'replay');
       this.gateView.showUnavailable(
         '暂无可用棋谱',
-        '完成一局人机对战后，可从当前对局快照进入 F5 逐步回放。',
+        '完成一局人机对战后，可从已保存的标准开局棋谱进入 F5 逐步回放。',
         replayCapability?.dependency ?? '完成一局人机对战后可回放',
       );
     }
@@ -509,21 +541,38 @@ export class GameShell {
 
   private refreshModeCapabilities(): void {
     const endgame = this.flow.state;
-    const endgameReady = endgame.phase !== 'loading' && endgame.phase !== 'invalid' && endgame.phase !== 'load-failed';
+    const endgameReady =
+      endgame.phase === 'ready' ||
+      endgame.phase === 'playing' ||
+      endgame.phase === 'challenge-failed' ||
+      endgame.phase === 'cleared' ||
+      endgame.phase === 'start-failed';
     const endgameDependency =
       endgame.error?.message ??
-      (endgame.phase === 'loading' ? '正在加载 B10 残局目录' : 'B10 残局目录不可用');
-    const record = this.adapter.snapshot();
-    const replayAvailable = record.mode === 'pve' && record.moves.length > 0;
-    const replayDependency =
-      record.mode === 'endgame'
-        ? endgame.replay.reason
-        : '完成一局人机对战后可回放';
+      (endgame.phase === 'loading'
+        ? '正在加载 B10 残局目录'
+        : endgame.phase === 'empty'
+          ? 'B10 残局目录为空'
+          : 'B10 残局目录不可用');
+    this.replayAvailabilityValue = resolveReplaySave(this.saveStore, this.adapter);
 
     this.app.setModeCapabilities({
       endgame: { available: endgameReady, dependency: endgameReady ? null : endgameDependency },
-      replay: { available: replayAvailable, dependency: replayAvailable ? null : replayDependency },
+      replay: {
+        available: this.replayAvailabilityValue.available,
+        dependency: this.replayAvailabilityValue.reason,
+      },
     });
+  }
+
+  private persistPveReplaySave(): void {
+    const record = this.adapter.snapshot();
+    if (record.mode !== 'pve' || record.moves.length === 0) {
+      return;
+    }
+    if (this.saveStore.save(record)) {
+      this.refreshModeCapabilities();
+    }
   }
 
   private applyBoardSettings(boardFlipped: boolean): void {

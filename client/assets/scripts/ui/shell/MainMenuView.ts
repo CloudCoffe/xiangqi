@@ -66,8 +66,13 @@ export class MainMenuView {
       const graphics = cardNode.addComponent(Graphics);
       const title = createLabel(cardNode, 'Title', entry.title, 27, TEXT, 430, 34);
       const status = createLabel(cardNode, 'Status', '', 15, MUTED, 500, 24);
-      cardNode.on(Node.EventType.TOUCH_END, () => onModeSelected(entry.id));
-      return { entry, node: cardNode, graphics, title, status };
+      const card: ModeCard = { entry, node: cardNode, graphics, title, status };
+      cardNode.on(Node.EventType.TOUCH_END, () => {
+        if (card.entry.available) {
+          onModeSelected(entry.id);
+        }
+      });
+      return card;
     });
 
     this.settingsButton = createButton(this.node, 'SettingsButton', '设置', onOpenSettings, 220, 52, 20);
@@ -91,7 +96,7 @@ export class MainMenuView {
       );
       card.status.string = available
         ? card.entry.description
-        : `依赖未接入 · ${card.entry.dependency ?? '待后续任务'}`;
+        : `暂不可用 · ${card.entry.dependency ?? '当前依赖不满足'}`;
       card.status.color = available ? TEXT : MUTED;
     }
     const sound = settings.soundEnabled ? '音效开' : '音效关';
