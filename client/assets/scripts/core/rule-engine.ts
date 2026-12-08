@@ -615,9 +615,16 @@ export class FakeRuleEngine implements RuleEngine {
     return isKingAttacked(p.pieces, side);
   }
 
-  result(_p: Position, _history: string[]): GameResult {
-    // Placeholder: checkmate/stalemate/repetition are B4/B6.
-    return { type: 'none' };
+  result(p: Position, _history: string[]): GameResult {
+    if (this.legalMoves(p).length > 0) {
+      return { type: 'none' };
+    }
+    const winner: Side = p.side === 0 ? 1 : 0;
+    if (this.isInCheck(p, p.side)) {
+      return { type: 'win', winner, reason: 'checkmate' };
+    }
+    // In xiangqi, a side with no legal moves loses even when it is not in check.
+    return { type: 'win', winner, reason: 'stalemate' };
   }
 
   toChinese(m: Move, before: Position): string {
