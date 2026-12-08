@@ -23,7 +23,7 @@ const path: { resolve(...parts: string[]): string } = require('path');
 
 const SEED = 0xc0ffee;
 const STEPS = 40;
-const CAPTURE_FEN = '9/9/9/9/9/9/Rp7/9/9/4K4 w - - 0 1';
+const CAPTURE_FEN = '4k4/9/9/9/9/9/Rp7/9/9/4K4 w - - 0 1';
 
 let checks = 0;
 
@@ -153,7 +153,13 @@ async function main(): Promise<void> {
   const capBefore = capSession.snapshot();
   const capLegal = capEngine.legalMoves(capSession.current());
   const capCandidate = capLegal.find((move) => move.from === 54 && move.to === 55);
-  assert(capCandidate !== undefined && capCandidate.capture === 2, 'capture candidate carries pawn id 2');
+  const capPawn = capSession.current().pieces.find((piece) => piece.sq === 55 && piece.side === 1);
+  assert(capPawn !== undefined, 'capture fixture has a black pawn on square 55');
+  if (!capPawn) {
+    throw new Error('capture fixture is missing its pawn');
+  }
+  const capPawnId = capPawn.id;
+  assert(capCandidate !== undefined && capCandidate.capture === capPawnId, 'capture candidate carries the pawn id');
   const wrong = capSession.play({ from: 54, to: 55, capture: 99 });
   assert(wrong.ok === false, 'wrong capture is rejected');
   assert(wrong.fen === capBefore.position.fen, 'rejection returns the unchanged FEN');
@@ -161,10 +167,10 @@ async function main(): Promise<void> {
   const capAfterWrong = capSession.snapshot();
   assert(capAfterWrong.moves.length === 0, 'rejection recorded no move');
   assert(deepEqual(capAfterWrong.position, capBefore.position), 'rejection left the position unchanged');
-  const good = capSession.play({ from: 54, to: 55, capture: 2 });
+  const good = capSession.play({ from: 54, to: 55, capture: capPawnId });
   assert(good.ok === true, 'correct capture is accepted');
   const capAfterGood = capSession.snapshot();
-  assert(capAfterGood.moves.length === 1 && capAfterGood.moves[0].capture === 2, 'canonical capture stored');
+  assert(capAfterGood.moves.length === 1 && capAfterGood.moves[0].capture === capPawnId, 'canonical capture stored');
   assert(!capAfterGood.position.pieces.some((piece) => piece.sq === 55 && piece.side === 1), 'captured pawn removed');
 
   // 6. Undo restores position and trims history.

@@ -76,6 +76,82 @@ function isSquare(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < FILES * RANKS;
 }
 
+const PIECE_LIMITS: Readonly<Record<PieceKind, number>> = {
+  K: 1,
+  A: 2,
+  B: 2,
+  N: 2,
+  R: 2,
+  C: 2,
+  P: 5,
+};
+
+function inPalace(side: Side, sq: number): boolean {
+  const file = fileOf(sq);
+  const rank = rankOf(sq);
+  return file >= 3 && file <= 5 && (side === 0 ? rank >= 7 : rank <= 2);
+}
+
+function validatePieceSet(pieces: readonly Piece[]): void {
+  if (!Array.isArray(pieces)) {
+    throw new Error('invalid position: pieces must be an array');
+  }
+  const usedIds = new Set<number>();
+  const usedSquares = new Set<number>();
+  const counts: Array<Record<PieceKind, number>> = [
+    { K: 0, A: 0, B: 0, N: 0, R: 0, C: 0, P: 0 },
+    { K: 0, A: 0, B: 0, N: 0, R: 0, C: 0, P: 0 },
+  ];
+
+  for (const piece of pieces) {
+    if (!Number.isSafeInteger(piece.id) || piece.id <= 0) {
+      throw new Error(`invalid position: piece id must be a positive integer, got ${String(piece.id)}`);
+    }
+    if (usedIds.has(piece.id)) {
+      throw new Error(`invalid position: duplicate piece id ${piece.id}`);
+    }
+    usedIds.add(piece.id);
+    if (!isPieceKind(piece.kind)) {
+      throw new Error(`invalid position: piece ${piece.id} has unknown kind ${String(piece.kind)}`);
+    }
+    if (!isSide(piece.side)) {
+      throw new Error(`invalid position: piece ${piece.id} has invalid side ${String(piece.side)}`);
+    }
+    const pieceSide: Side = piece.side;
+    const pieceKind: PieceKind = piece.kind;
+    if (!isSquare(piece.sq)) {
+      throw new Error(`invalid position: piece ${piece.id} sits off-board at square ${String(piece.sq)}`);
+    }
+    if (usedSquares.has(piece.sq)) {
+      throw new Error(`invalid position: duplicate piece on square ${piece.sq}`);
+    }
+    usedSquares.add(piece.sq);
+    counts[pieceSide][pieceKind] += 1;
+
+    if ((pieceKind === 'K' || pieceKind === 'A') && !inPalace(pieceSide, piece.sq)) {
+      throw new Error(`invalid position: ${pieceSide === 0 ? 'red' : 'black'} ${pieceKind} outside palace`);
+    }
+    if (pieceKind === 'B' && (pieceSide === 0 ? rankOf(piece.sq) < 5 : rankOf(piece.sq) > 4)) {
+      throw new Error(`invalid position: ${pieceSide === 0 ? 'red' : 'black'} elephant crossed river`);
+    }
+    if (pieceKind === 'P' && (pieceSide === 0 ? rankOf(piece.sq) > 6 : rankOf(piece.sq) < 3)) {
+      throw new Error(`invalid position: ${pieceSide === 0 ? 'red' : 'black'} pawn behind its start rank`);
+    }
+  }
+
+  for (const side of [0, 1] as const) {
+    if (counts[side].K !== 1) {
+      throw new Error(`invalid position: side ${side} must have exactly one king`);
+    }
+    for (const kind of PIECE_KINDS) {
+      if (counts[side][kind] > PIECE_LIMITS[kind]) {
+        throw new Error(`invalid position: side ${side} has too many ${kind} pieces`);
+      }
+    }
+  }
+
+}
+
 export function clonePosition(p: Position): Position {
   return {
     pieces: p.pieces.map((piece) => ({ ...piece })),
@@ -104,11 +180,17 @@ function piecesFromRows(rows: string[]): Piece[] {
     const rank = rowIndex;
     const row = rows[rowIndex];
     let file = 0;
+    let previousWasDigit = false;
     for (let index = 0; index < row.length; index += 1) {
       const ch = row[index];
       if (ch >= '1' && ch <= '9') {
+        if (previousWasDigit) {
+          throw new Error(`invalid FEN rank '${row}': consecutive empty-run digits`);
+        }
+        previousWasDigit = true;
         file += ch.charCodeAt(0) - 48;
       } else {
+        previousWasDigit = false;
         const kind = LETTER_TO_KIND[ch.toLowerCase()];
         if (!kind) {
           throw new Error(`invalid FEN piece '${ch}' on rank row '${row}'`);
@@ -146,6 +228,7 @@ export function parseFen(fen: string): Position {
     throw new Error(`invalid FEN '${fen}': expected ${RANKS} ranks, got ${rows.length}`);
   }
   const pieces = piecesFromRows(rows);
+  validatePieceSet(pieces);
   const turn = fields[1].toLowerCase();
   let side: Side;
   if (turn === 'w' || turn === 'r' || turn === '0') {
@@ -177,6 +260,9 @@ export function parseFen(fen: string): Position {
 
 /** Serialize a Position to standard xiangqi FEN. */
 export function serializeFen(p: Position): string {
+  if (typeof p !== 'object' || p === null) {
+    throw new Error('invalid position: expected an object');
+  }
   if (!isSide(p.side)) {
     throw new Error(`invalid position: side must be 0 or 1, got ${String(p.side)}`);
   }
@@ -188,6 +274,7 @@ export function serializeFen(p: Position): string {
       `invalid position: halfmoveClock must be a non-negative integer, got ${String(p.halfmoveClock)}`,
     );
   }
+  validatePieceSet(p.pieces);
   const grid: Array<Array<string | null>> = [];
   for (let rank = 0; rank < RANKS; rank += 1) {
     grid.push(new Array<string | null>(FILES).fill(null));
@@ -270,6 +357,59 @@ export class FakeRuleEngine implements RuleEngine {
         continue;
       }
       if (from !== undefined && piece.sq !== from) {
+        continue;
+      }
+      const addDestination = (file: number, rank: number): void => {
+        if (!onBoard(file, rank)) {
+          return;
+        }
+        const target = squareAt(file, rank);
+        const occupant = bySquare.get(target);
+        if (!occupant) {
+          moves.push({ from: piece.sq, to: target });
+        } else if (occupant.side !== piece.side && occupant.kind !== 'K') {
+          moves.push({ from: piece.sq, to: target, capture: occupant.id });
+        }
+      };
+
+      if (piece.kind === 'K') {
+        for (const [df, dr] of ROOK_DIRECTIONS) {
+          const file = fileOf(piece.sq) + df;
+          const rank = rankOf(piece.sq) + dr;
+          if (onBoard(file, rank) && inPalace(piece.side, squareAt(file, rank))) {
+            addDestination(file, rank);
+          }
+        }
+        continue;
+      }
+      if (piece.kind === 'A') {
+        for (const [df, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+          const file = fileOf(piece.sq) + df;
+          const rank = rankOf(piece.sq) + dr;
+          if (onBoard(file, rank) && inPalace(piece.side, squareAt(file, rank))) {
+            addDestination(file, rank);
+          }
+        }
+        continue;
+      }
+      if (piece.kind === 'B') {
+        for (const [df, dr] of [[2, 2], [2, -2], [-2, 2], [-2, -2]] as const) {
+          const file = fileOf(piece.sq) + df;
+          const rank = rankOf(piece.sq) + dr;
+          if (onBoard(file, rank) && (piece.side === 0 ? rank >= 5 : rank <= 4)) {
+            addDestination(file, rank);
+          }
+        }
+        continue;
+      }
+      if (piece.kind === 'P') {
+        const rank = rankOf(piece.sq);
+        const file = fileOf(piece.sq);
+        addDestination(file, rank + (piece.side === 0 ? -1 : 1));
+        if (piece.side === 0 ? rank <= 4 : rank >= 5) {
+          addDestination(file - 1, rank);
+          addDestination(file + 1, rank);
+        }
         continue;
       }
       for (const [df, dr] of ROOK_DIRECTIONS) {
