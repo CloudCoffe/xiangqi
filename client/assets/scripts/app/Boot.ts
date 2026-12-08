@@ -1,0 +1,34 @@
+/**
+ * Thin Boot scene entrypoint. The scene owns only Canvas/Camera; this
+ * component mounts the TypeScript-built M1 UI and keeps it responsive.
+ */
+import { Component, _decorator, view } from 'cc';
+import { GameShell } from '../ui/GameShell';
+
+const { ccclass } = _decorator;
+
+@ccclass('XiangqiBoot')
+export class XiangqiBoot extends Component {
+  private shell: GameShell | null = null;
+  private lastWidth = 0;
+  private lastHeight = 0;
+
+  onLoad(): void {
+    this.shell = new GameShell(this.node);
+    this.rememberViewport();
+  }
+
+  update(): void {
+    const size = view.getVisibleSize();
+    if (size.width !== this.lastWidth || size.height !== this.lastHeight) {
+      this.rememberViewport();
+      this.shell?.resize();
+    }
+  }
+
+  private rememberViewport(): void {
+    const size = view.getVisibleSize();
+    this.lastWidth = size.width;
+    this.lastHeight = size.height;
+  }
+}
