@@ -64,6 +64,8 @@ export interface GameHudState {
 export interface GameHudModelOptions {
   /** Clock injection for deterministic timers. */
   readonly now?: () => number;
+  /** Keep the model dormant until an explicit start; defaults to true for F3. */
+  readonly autoStart?: boolean;
 }
 
 const DEFAULT_START: StartGameConfig = { mode: 'pve' };
@@ -207,7 +209,9 @@ export class GameHudModel implements CoreMoveAuthority {
   constructor(adapter: CoreGameAdapter, options: GameHudModelOptions = {}) {
     this.adapter = adapter;
     this.now = options.now ?? (() => Date.now());
-    this.start(DEFAULT_START);
+    if (options.autoStart ?? true) {
+      this.start(DEFAULT_START);
+    }
   }
 
   /** Reset through the canonical session and publish a fresh HUD state. */
