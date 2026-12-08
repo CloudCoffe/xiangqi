@@ -23,7 +23,7 @@ const path: { resolve(...parts: string[]): string } = require('path');
 
 const SEED = 0xc0ffee;
 const STEPS = 40;
-const CAPTURE_FEN = '4k4/9/9/9/9/9/Rp7/9/9/4K4 w - - 0 1';
+const CAPTURE_FEN = '5k3/9/9/9/9/9/Rp7/9/9/4K4 w - - 0 1';
 
 let checks = 0;
 

@@ -38,7 +38,7 @@ function rankOf(sq: number): number {
 function fenFor(
   extras: readonly ExtraPiece[],
   redKingSq = 85,
-  blackKingSq = 3,
+  blackKingSq = 5,
   side: Side = 0,
 ): string {
   const board: Array<Array<ExtraPiece | null>> = [];
@@ -55,6 +55,9 @@ function fenFor(
   };
   place({ kind: 'K', side: 0, sq: redKingSq }, 'red king');
   place({ kind: 'K', side: 1, sq: blackKingSq }, 'black king');
+  if (blackKingSq === 5 && !extras.some((piece) => piece.sq === 50)) {
+    place({ kind: 'P', side: 0, sq: 50 }, 'flying-general screen');
+  }
   for (const piece of extras) {
     place(piece, piece.side + piece.kind);
   }
@@ -81,7 +84,7 @@ function fenFor(
 function positionFor(
   extras: readonly ExtraPiece[],
   redKingSq = 85,
-  blackKingSq = 3,
+  blackKingSq = 5,
   side: Side = 0,
 ): Position {
   return engine.fromFen(fenFor(extras, redKingSq, blackKingSq, side));
@@ -134,7 +137,7 @@ function testKings(): void {
   assertMoves('king blocked forward', [{ kind: 'R', side: 0, sq: 76 }], 85, [84, 86]);
   assertMoves(
     'king captures palace intruder',
-    [{ kind: 'R', side: 1, sq: 76 }],
+    [{ kind: 'N', side: 1, sq: 76 }],
     85,
     [76, 84, 86],
     { captureAt: 76 },
@@ -201,7 +204,7 @@ function testCannons(): void {
   assertMoves('cannon open', [{ kind: 'C', side: 0, sq: 40 }], 40, [4, 13, 22, 31, 36, 37, 38, 39, 41, 42, 43, 44, 49, 58, 67, 76]);
   assertMoves(
     'cannon captures over screen',
-    [{ kind: 'C', side: 0, sq: 40 }, { kind: 'P', side: 0, sq: 49 }, { kind: 'R', side: 1, sq: 58 }],
+    [{ kind: 'C', side: 0, sq: 40 }, { kind: 'P', side: 0, sq: 49 }, { kind: 'N', side: 1, sq: 58 }],
     40,
     [4, 13, 22, 31, 36, 37, 38, 39, 41, 42, 43, 44, 58],
     { captureAt: 58 },

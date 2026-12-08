@@ -6,7 +6,7 @@
  *
  * Current semantics:
  * - all seven piece movement rules and river/palace restrictions are active;
- * - isInCheck() is always false and result() is always "none";
+ * - check detection and self-check filtering are active; result() is still "none";
  * - toChinese() emits a debug token, not real Chinese notation.
  */
 import type { GameResult, Move, Piece, PieceKind, Position, RuleEngine, Side } from './types';
@@ -503,8 +503,61 @@ function generatePieceMoves(
   return moves;
 }
 
+function kingSquare(pieces: readonly Piece[], side: Side): number {
+  const king = pieces.find((piece) => piece.kind === 'K' && piece.side === side);
+  if (!king) {
+    throw new Error(`invalid position: side ${side} has no king`);
+  }
+  return king.sq;
+}
+
+function piecesAfterMove(pieces: readonly Piece[], move: Move): Piece[] {
+  const mover = pieces.find((piece) => piece.sq === move.from);
+  if (!mover) {
+    throw new Error(`invalid move: no piece on square ${move.from}`);
+  }
+  const next = pieces
+    .filter((piece) => piece.sq !== move.to && piece.sq !== move.from)
+    .map((piece) => ({ ...piece }));
+  next.push({ id: mover.id, kind: mover.kind, side: mover.side, sq: move.to });
+  next.sort((left, right) => left.id - right.id);
+  return next;
+}
+
+function applyMoveUnchecked(p: Position, move: Move): Position {
+  const mover = p.pieces.find((piece) => piece.sq === move.from);
+  if (!mover) {
+    throw new Error(`invalid move: no piece on square ${move.from}`);
+  }
+  const captured = p.pieces.some((piece) => piece.sq === move.to);
+  return {
+    pieces: piecesAfterMove(p.pieces, move),
+    side: (p.side === 0 ? 1 : 0) as Side,
+    ply: p.ply + 1,
+    halfmoveClock: captured ? 0 : p.halfmoveClock + 1,
+    fen: '',
+  };
+}
+
+function isKingAttacked(pieces: readonly Piece[], side: Side): boolean {
+  const king = kingSquare(pieces, side);
+  const board = new Map<number, Piece>();
+  for (const piece of pieces) {
+    board.set(piece.sq, piece);
+  }
+  for (const piece of pieces) {
+    if (piece.side === side) {
+      continue;
+    }
+    if (generatePieceMoves(piece, board, true).some((move) => move.to === king)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * RuleEngine implementation with real pseudo-legal move generation.
+ * RuleEngine implementation with real legal move generation.
  */
 export class FakeRuleEngine implements RuleEngine {
   initial(): Position {
@@ -529,7 +582,7 @@ export class FakeRuleEngine implements RuleEngine {
       }
       moves.push(...generatePieceMoves(piece, bySquare, false));
     }
-    return moves;
+    return moves.filter((move) => !isKingAttacked(piecesAfterMove(p.pieces, move), p.side));
   }
 
   apply(p: Position, m: Move): Position {
@@ -553,25 +606,13 @@ export class FakeRuleEngine implements RuleEngine {
       // legalMoves already guarantees this, kept as a defensive invariant.
       throw new Error(`illegal move: no ${p.side} piece on square ${m.from}`);
     }
-    const pieces = p.pieces
-      .filter((piece) => piece.sq !== m.to && piece.sq !== m.from)
-      .map((piece) => ({ ...piece }));
-    pieces.push({ id: mover.id, kind: mover.kind, side: mover.side, sq: m.to });
-    pieces.sort((a, b) => a.id - b.id);
-    const next: Position = {
-      pieces,
-      side: (p.side === 0 ? 1 : 0) as Side,
-      ply: p.ply + 1,
-      halfmoveClock: candidate.capture !== undefined ? 0 : p.halfmoveClock + 1,
-      fen: '',
-    };
+    const next = applyMoveUnchecked(p, candidate);
     next.fen = serializeFen(next);
     return next;
   }
 
-  isInCheck(_p: Position, _side: Side): boolean {
-    // Placeholder: real check detection is B3.
-    return false;
+  isInCheck(p: Position, side: Side): boolean {
+    return isKingAttacked(p.pieces, side);
   }
 
   result(_p: Position, _history: string[]): GameResult {
