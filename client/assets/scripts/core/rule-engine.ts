@@ -330,8 +330,83 @@ export function serializeFen(p: Position): string {
   return `${rows.join('/')} ${turn} - - ${p.halfmoveClock} ${fullmove}`;
 }
 
-function squareLabel(sq: number): string {
-  return `${fileOf(sq) + 1}${rankOf(sq)}`;
+const RED_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+const BLACK_NUMERALS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+const PIECE_NAMES: Readonly<Record<Side, Readonly<Record<PieceKind, string>>>> = {
+  0: { K: '帅', A: '仕', B: '相', N: '马', R: '车', C: '炮', P: '兵' },
+  1: { K: '将', A: '士', B: '象', N: '马', R: '车', C: '炮', P: '卒' },
+};
+
+function notationNumber(side: Side, value: number): string {
+  if (!Number.isInteger(value) || value < 1 || value > 9) {
+    throw new Error(`invalid Chinese notation number: ${String(value)}`);
+  }
+  return side === 0 ? RED_NUMERALS[value - 1] : BLACK_NUMERALS[value - 1];
+}
+
+function notationFile(side: Side, sq: number): number {
+  return side === 0 ? FILES - fileOf(sq) : fileOf(sq) + 1;
+}
+
+function sameFilePositionLabel(piece: Piece, pieces: readonly Piece[]): string | null {
+  const peers = pieces
+    .filter(
+      (candidate) =>
+        candidate.side === piece.side &&
+        candidate.kind === piece.kind &&
+        fileOf(candidate.sq) === fileOf(piece.sq),
+    )
+    .sort((left, right) =>
+      piece.side === 0 ? rankOf(left.sq) - rankOf(right.sq) : rankOf(right.sq) - rankOf(left.sq),
+    );
+  if (peers.length <= 1) {
+    return null;
+  }
+  const index = peers.findIndex((candidate) => candidate.id === piece.id || candidate.sq === piece.sq);
+  if (index < 0) {
+    return null;
+  }
+  if (peers.length === 2) {
+    return index === 0 ? '前' : '后';
+  }
+  if (peers.length === 3) {
+    return index === 0 ? '前' : index === 1 ? '中' : '后';
+  }
+  if (index === 0) {
+    return '前';
+  }
+  if (index === peers.length - 1) {
+    return '后';
+  }
+  return notationNumber(piece.side, index + 1);
+}
+
+function pieceNotationPrefix(piece: Piece, before: Position): string {
+  const name = PIECE_NAMES[piece.side][piece.kind];
+  const positionLabel = sameFilePositionLabel(piece, before.pieces);
+  if (positionLabel !== null) {
+    return positionLabel + name;
+  }
+  return name + notationNumber(piece.side, notationFile(piece.side, piece.sq));
+}
+
+function chineseMove(m: Move, before: Position): string {
+  const piece = before.pieces.find((candidate) => candidate.sq === m.from);
+  if (!piece) {
+    throw new Error(`cannot notate move: no piece on square ${String(m.from)}`);
+  }
+  const fromRank = rankOf(m.from);
+  const toRank = rankOf(m.to);
+  const rankDelta = toRank - fromRank;
+  const prefix = pieceNotationPrefix(piece, before);
+  if (rankDelta === 0) {
+    return prefix + '平' + notationNumber(piece.side, notationFile(piece.side, m.to));
+  }
+  const forward = piece.side === 0 ? rankDelta < 0 : rankDelta > 0;
+  const direction = forward ? '进' : '退';
+  const diagonalPiece = piece.kind === 'A' || piece.kind === 'B' || piece.kind === 'N';
+  const amount = diagonalPiece ? notationFile(piece.side, m.to) : Math.abs(rankDelta);
+  return prefix + direction + notationNumber(piece.side, amount);
 }
 
 const HORSE_STEPS: ReadonlyArray<readonly [number, number, number, number]> = [
@@ -539,23 +614,206 @@ function applyMoveUnchecked(p: Position, move: Move): Position {
   };
 }
 
+
+
+function repetitionKey(fen: string): string {
+  const fields = fen.trim().split(/\s+/);
+  return String(fields[0] ?? '') + ' ' + String(fields[1] ?? '');
+}
+
+function repeatedHistoryPositions(p: Position, history: readonly string[]): string[] {
+  const positions = history.slice();
+  if (positions.length === 0 || repetitionKey(positions[positions.length - 1]) !== repetitionKey(p.fen)) {
+    positions.push(p.fen);
+  }
+  return positions;
+}
+
+function perpetualChecker(
+  positions: readonly string[],
+  from: number,
+  to: number,
+): Side | null {
+  const checksBySide: Record<Side, boolean[]> = { 0: [], 1: [] };
+  for (let index = from + 1; index <= to; index += 1) {
+    const before = parseFen(positions[index - 1]);
+    const after = parseFen(positions[index]);
+    const movedSide = before.side;
+    checksBySide[movedSide].push(isKingAttacked(after.pieces, (1 - movedSide) as Side));
+  }
+  const redChecks = checksBySide[0];
+  const blackChecks = checksBySide[1];
+  const redPerpetual = redChecks.length > 0 && redChecks.every(Boolean);
+  const blackPerpetual = blackChecks.length > 0 && blackChecks.every(Boolean);
+  if (redPerpetual && !blackPerpetual) {
+    return 0;
+  }
+  if (blackPerpetual && !redPerpetual) {
+    return 1;
+  }
+  return null;
+}
+
+function repetitionResult(p: Position, history: readonly string[]): GameResult | null {
+  const positions = repeatedHistoryPositions(p, history);
+  if (positions.length < 3) {
+    return null;
+  }
+  const currentKey = repetitionKey(positions[positions.length - 1]);
+  const previous: number[] = [];
+  for (let index = 0; index < positions.length - 1; index += 1) {
+    if (repetitionKey(positions[index]) === currentKey) {
+      previous.push(index);
+    }
+  }
+  if (previous.length < 2) {
+    return null;
+  }
+  const cycleStart = previous[previous.length - 2];
+  const checker = perpetualChecker(positions, cycleStart, positions.length - 1);
+  if (checker !== null) {
+    return { type: 'win', winner: (1 - checker) as Side, reason: 'perpetual' };
+  }
+  return { type: 'draw', reason: 'repetition' };
+}
+
+/**
+ * Fast attack test used by legal-move filtering and perft. It tests the
+ * destination square directly instead of generating every opponent move.
+ */
 function isKingAttacked(pieces: readonly Piece[], side: Side): boolean {
   const king = kingSquare(pieces, side);
+  const kingFile = fileOf(king);
+  const kingRank = rankOf(king);
   const board = new Map<number, Piece>();
   for (const piece of pieces) {
     board.set(piece.sq, piece);
   }
+
   for (const piece of pieces) {
     if (piece.side === side) {
       continue;
     }
-    if (generatePieceMoves(piece, board, true).some((move) => move.to === king)) {
-      return true;
+    const file = fileOf(piece.sq);
+    const rank = rankOf(piece.sq);
+
+    if (piece.kind === 'K') {
+      if (file === kingFile) {
+        let blocked = false;
+        const low = Math.min(rank, kingRank);
+        const high = Math.max(rank, kingRank);
+        for (let scanRank = low + 1; scanRank < high; scanRank += 1) {
+          if (board.has(squareAt(file, scanRank))) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) {
+          return true;
+        }
+      }
+      if (Math.abs(file - kingFile) + Math.abs(rank - kingRank) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'R' || piece.kind === 'C') {
+      if (file !== kingFile && rank !== kingRank) {
+        continue;
+      }
+      const fileStep = Math.sign(kingFile - file);
+      const rankStep = Math.sign(kingRank - rank);
+      let screen = false;
+      let scanFile = file + fileStep;
+      let scanRank = rank + rankStep;
+      while (onBoard(scanFile, scanRank)) {
+        if (scanFile === kingFile && scanRank === kingRank) {
+          if ((piece.kind === 'R' && !screen) || (piece.kind === 'C' && screen)) {
+            return true;
+          }
+          break;
+        }
+        if (board.has(squareAt(scanFile, scanRank))) {
+          if (screen) {
+            break;
+          }
+          screen = true;
+        }
+        scanFile += fileStep;
+        scanRank += rankStep;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'N') {
+      for (const [df, dr, legFile, legRank] of HORSE_STEPS) {
+        if (kingFile - df !== file || kingRank - dr !== rank) {
+          continue;
+        }
+        if (!board.has(squareAt(file + legFile, rank + legRank))) {
+          return true;
+        }
+      }
+      continue;
+    }
+
+    if (piece.kind === 'P') {
+      const forward = piece.side === 0 ? -1 : 1;
+      const crossedRiver = piece.side === 0 ? rank <= 4 : rank >= 5;
+      if (file === kingFile && rank + forward === kingRank) {
+        return true;
+      }
+      if (crossedRiver && rank === kingRank && Math.abs(file - kingFile) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'A') {
+      if (Math.abs(file - kingFile) === 1 && Math.abs(rank - kingRank) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'B') {
+      if (Math.abs(file - kingFile) !== 2 || Math.abs(rank - kingRank) !== 2) {
+        continue;
+      }
+      const eyeFile = (file + kingFile) / 2;
+      const eyeRank = (rank + kingRank) / 2;
+      if (!board.has(squareAt(eyeFile, eyeRank))) {
+        return true;
+      }
     }
   }
   return false;
 }
 
+/**
+ * Count legal move sequences to a fixed depth from one position.
+ *
+ * The standard initial-position baseline is:
+ * perft(1..4) = 44, 1920, 79666, 3290240.
+ */
+export function perft(engine: RuleEngine, position: Position, depth: number): number {
+  if (!Number.isInteger(depth) || depth < 0) {
+    throw new Error(`invalid perft depth: ${String(depth)}`);
+  }
+  if (depth === 0) {
+    return 1;
+  }
+  const moves = engine.legalMoves(position);
+  if (depth === 1) {
+    return moves.length;
+  }
+  let total = 0;
+  for (const move of moves) {
+    total += perft(engine, engine.apply(position, move), depth - 1);
+  }
+  return total;
+}
 /**
  * RuleEngine implementation with real legal move generation.
  */
@@ -615,7 +873,14 @@ export class FakeRuleEngine implements RuleEngine {
     return isKingAttacked(p.pieces, side);
   }
 
-  result(p: Position, _history: string[]): GameResult {
+  result(p: Position, history: string[]): GameResult {
+    if (p.halfmoveClock >= 120) {
+      return { type: 'draw', reason: 'sixty' };
+    }
+    const repeated = repetitionResult(p, history);
+    if (repeated !== null) {
+      return repeated;
+    }
     if (this.legalMoves(p).length > 0) {
       return { type: 'none' };
     }
@@ -628,10 +893,7 @@ export class FakeRuleEngine implements RuleEngine {
   }
 
   toChinese(m: Move, before: Position): string {
-    // Placeholder for B7 real notation ("炮二平五"). Debug token only.
-    const piece = before.pieces.find((candidate) => candidate.sq === m.from);
-    const prefix = piece ? piece.kind : '?';
-    return `${prefix}${squareLabel(m.from)}-${squareLabel(m.to)}`;
+    return chineseMove(m, before);
   }
 
   toFen(p: Position): string {

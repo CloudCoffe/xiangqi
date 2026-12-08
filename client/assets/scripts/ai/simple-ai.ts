@@ -19,6 +19,25 @@ import type {
   PikafishTransportFactory,
 } from './uci-transport';
 
+export interface AiDifficultyProfile {
+  level: 1 | 2 | 3 | 4 | 5;
+  timeMs: number;
+  depth: number;
+  randomPool: number;
+}
+
+/** Five progressively stronger and slower fallback profiles. */
+export const AI_DIFFICULTIES: Readonly<Record<1 | 2 | 3 | 4 | 5, AiDifficultyProfile>> = {
+  1: { level: 1, timeMs: 300, depth: 1, randomPool: 12 },
+  2: { level: 2, timeMs: 600, depth: 4, randomPool: 8 },
+  3: { level: 3, timeMs: 1200, depth: 8, randomPool: 5 },
+  4: { level: 4, timeMs: 2000, depth: 12, randomPool: 3 },
+  5: { level: 5, timeMs: 3000, depth: 20, randomPool: 1 },
+};
+
+export function difficultyProfile(level: 1 | 2 | 3 | 4 | 5): AiDifficultyProfile {
+  return AI_DIFFICULTIES[level];
+}
 export interface SimpleAiOptions {
   loadResources?: PikafishResourceLoader;
   createTransport?: PikafishTransportFactory;
@@ -147,10 +166,12 @@ export class SimpleAi implements AiEngine {
       throw new Error('no legal moves available');
     }
 
+    const profile = difficultyProfile(o.level);
+    const timeMs = Math.min(profile.timeMs, o.timeMs > 0 ? Math.floor(o.timeMs) : profile.timeMs);
     const backend = this.pikafish;
     if (backend !== null && backend.available) {
       try {
-        const uci = await backend.bestMove(p.fen, o.timeMs, o.signal);
+        const uci = await backend.bestMove(p.fen, timeMs, o.signal, profile.depth);
         if (uci !== null) {
           const parsed = parseUciMove(uci);
           const legal = matchingLegalMove(parsed, legalMoves);
@@ -169,7 +190,7 @@ export class SimpleAi implements AiEngine {
       }
     }
 
-    return this.randomLegalMove(legalMoves);
+    return this.randomLegalMove(legalMoves, profile.randomPool);
   }
 
   /** Synchronous interface method; cleanup continues in the background. */
@@ -191,10 +212,11 @@ export class SimpleAi implements AiEngine {
     return this.pikafish?.whenClosed() ?? Promise.resolve();
   }
 
-  private randomLegalMove(legalMoves: readonly Move[]): Move {
+  private randomLegalMove(legalMoves: readonly Move[], randomPool: number): Move {
+    const poolSize = Math.max(1, Math.min(legalMoves.length, Math.floor(randomPool)));
     const raw = this.random();
     const bounded = Number.isFinite(raw) ? Math.min(0.999999999, Math.max(0, raw)) : 0;
-    const index = Math.min(legalMoves.length - 1, Math.floor(bounded * legalMoves.length));
+    const index = Math.min(poolSize - 1, Math.floor(bounded * poolSize));
     return cloneMove(legalMoves[index]);
   }
 }

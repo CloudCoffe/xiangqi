@@ -223,12 +223,25 @@ export class FakeReplay implements Replay {
   }
 }
 
+/** Structural endgame lookup, kept here so xq-core does not depend on xq-data. */
+export interface SessionEndgame {
+  readonly id: string;
+  readonly title: string;
+  readonly fen: string;
+}
+
+export interface SessionEndgameSource {
+  get(id: string): SessionEndgame | null;
+}
+
 /** Options for FakeGameSession; not part of the frozen interface. */
 export interface FakeGameSessionOptions {
   /** Fixed id for determinism; otherwise a per-start id is generated. */
   id?: string;
   /** Clock injection for deterministic tests; defaults to Date.now. */
   now?: () => number;
+  /** Endgame catalog injected by the data layer (B10). */
+  endgames?: SessionEndgameSource;
 }
 
 interface UndoFrame {
@@ -249,6 +262,7 @@ let sessionCounter = 0;
 export class FakeGameSession implements GameSession {
   private readonly engine: RuleEngine;
   private readonly now: () => number;
+  private readonly endgames: SessionEndgameSource | undefined;
   private id: string;
   private readonly fixedId: string | undefined;
   private createdAt: number;
@@ -265,6 +279,7 @@ export class FakeGameSession implements GameSession {
   constructor(engine: RuleEngine = new FakeRuleEngine(), options: FakeGameSessionOptions = {}) {
     this.engine = engine;
     this.now = options.now ?? (() => Date.now());
+    this.endgames = options.endgames;
     this.fixedId = options.id;
     const stamp = this.now();
     this.id = options.id ?? 'session-pending';
@@ -290,11 +305,34 @@ export class FakeGameSession implements GameSession {
     return cloneResult(this.result);
   }
 
-  /**
-   * Reset the session for a new game. `endgameId` is remembered but has no
-   * effect yet: endgame positions arrive with B10.
-   */
+  /** Reset the session for a new game. Endgame starts require an injected catalog. */
   start(cfg: { mode: 'pve' | 'endgame'; level?: number; endgameId?: string }): void {
+    if (cfg.mode !== 'pve' && cfg.mode !== 'endgame') {
+      throw new Error(`invalid game mode: ${String(cfg.mode)}`);
+    }
+    let nextPosition: Position;
+    if (cfg.mode === 'endgame') {
+      if (cfg.endgameId === undefined || cfg.endgameId.trim().length === 0) {
+        throw new Error('endgameId is required when starting an endgame');
+      }
+      if (this.endgames === undefined) {
+        throw new Error('endgame catalog is not configured');
+      }
+      const endgame = this.endgames.get(cfg.endgameId);
+      if (endgame === null) {
+        throw new Error(`unknown endgame '${cfg.endgameId}'`);
+      }
+      try {
+        nextPosition = this.engine.fromFen(endgame.fen);
+      } catch (error) {
+        throw new Error(
+          `endgame '${cfg.endgameId}' has an invalid start FEN: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    } else {
+      nextPosition = this.engine.initial();
+    }
+
     const stamp = this.now();
     sessionCounter += 1;
     this.id = this.fixedId ?? `session-${stamp.toString(36)}-${sessionCounter.toString(36)}`;
@@ -302,8 +340,8 @@ export class FakeGameSession implements GameSession {
     this.startedAt = stamp;
     this.mode = cfg.mode;
     this.level = cfg.level;
-    this.endgameId = cfg.endgameId;
-    this.position = this.engine.initial();
+    this.endgameId = cfg.mode === 'endgame' ? cfg.endgameId : undefined;
+    this.position = nextPosition;
     this.moves = [];
     this.fenHistory = [this.position.fen];
     this.result = { type: 'none' };
