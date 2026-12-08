@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Move, Position } from '../assets/scripts/core/types';
 import { FakeRuleEngine } from '../assets/scripts/core/rule-engine';
-import { BoardInteraction } from '../assets/scripts/ui/board/BoardInteraction';
+import type { Move, Position } from '../assets/scripts/core/types';
 import { BoardLayout } from '../assets/scripts/ui/board/BoardGeometry';
+import { BoardInteraction } from '../assets/scripts/ui/board/BoardInteraction';
+import { createCoreGameAdapter } from '../assets/scripts/ui/shell/CoreGameAdapter';
+import { GameHudModel } from '../assets/scripts/ui/shell/GameHudModel';
+import { F3_CHECKMATE_SEQUENCE } from './fixtures/f3-checkmate-sequence';
 
 function positionJson(position: Position): string {
   return JSON.stringify(position);
@@ -12,97 +15,181 @@ function copiedMoves(moves: readonly Move[]): Move[] {
   return moves.map((move) => ({ ...move }));
 }
 
-describe('F2 board selection and legal-move flow', () => {
-  it('selects, switches and cancels points without inventing legal moves', () => {
-    const engine = new FakeRuleEngine();
-    const board = new BoardInteraction(engine);
-    const initial = board.position;
+function setup() {
+  const engine = new FakeRuleEngine();
+  let now = 0;
+  const adapter = createCoreGameAdapter({ engine, now: () => now });
+  const hud = new GameHudModel(adapter, { now: () => now });
+  const board = new BoardInteraction(hud);
+  let boardFen = hud.state.position.fen;
+  hud.subscribe((state) => {
+    boardFen = state.position.fen;
+  });
+  return {
+    engine,
+    adapter,
+    hud,
+    board,
+    get boardFen(): string {
+      return boardFen;
+    },
+    advance(ms: number): void {
+      now += ms;
+    },
+  };
+}
 
+function commitBoardMove(
+  board: BoardInteraction,
+  hud: GameHudModel,
+  from: number,
+  to: number,
+): ReturnType<GameHudModel['playMove']> | null {
+  board.selectSquare(from);
+  const interaction = board.handleSquare(to);
+  return interaction.move === null ? null : hud.playMove(interaction.move);
+}
+
+describe('F2/F3 integrated board interaction', () => {
+  it('selects, switches and cancels points while matching core legal hints exactly', () => {
+    const harness = setup();
+    const initial = harness.hud.position;
     const redPawn = 54;
     const redHorse = 81;
-    const pawnHints = engine.legalMoves(initial, redPawn);
-    const horseHints = engine.legalMoves(initial, redHorse);
 
-    expect(board.handleSquare(redPawn).selection.selectedSquare).toBe(redPawn);
-    expect(board.legalMoves).toEqual(copiedMoves(pawnHints));
+    expect(harness.board.handleSquare(redPawn).selection.selectedSquare).toBe(redPawn);
+    expect(harness.board.legalMoves).toEqual(copiedMoves(harness.hud.legalMoves(redPawn)));
 
-    expect(board.handleSquare(redHorse).selection.selectedSquare).toBe(redHorse);
-    expect(board.legalMoves).toEqual(copiedMoves(horseHints));
+    expect(harness.board.handleSquare(redHorse).selection.selectedSquare).toBe(redHorse);
+    expect(harness.board.legalMoves).toEqual(copiedMoves(harness.hud.legalMoves(redHorse)));
 
-    expect(board.handleSquare(redHorse).selection.selectedSquare).toBeNull();
-    expect(board.legalMoves).toEqual([]);
-  });
+    expect(harness.board.handleSquare(redHorse).selection.selectedSquare).toBeNull();
+    expect(harness.board.legalMoves).toEqual([]);
 
-  it('keeps legal hints exactly equal to RuleEngine.legalMoves', () => {
-    const engine = new FakeRuleEngine();
-    const board = new BoardInteraction(engine);
-    const before = board.position;
-
-    for (const piece of before.pieces.filter((candidate) => candidate.side === before.side)) {
-      board.selectSquare(piece.sq);
-      expect(board.legalMoves).toEqual(copiedMoves(engine.legalMoves(before, piece.sq)));
-      expect(board.legalDestinations).toEqual(
-        engine.legalMoves(before, piece.sq).map((move) => move.to),
+    for (const piece of initial.pieces.filter((candidate) => candidate.side === initial.side)) {
+      harness.board.selectSquare(piece.sq);
+      expect(harness.board.legalMoves).toEqual(copiedMoves(harness.hud.legalMoves(piece.sq)));
+      expect(harness.board.legalDestinations).toEqual(
+        harness.hud.legalMoves(piece.sq).map((move) => move.to),
       );
     }
   });
 
-  it('leaves position unchanged for every non-hint destination', () => {
-    const engine = new FakeRuleEngine();
-    const board = new BoardInteraction(engine);
+  it('leaves the exact HUD/session Position unchanged for every non-hint destination', () => {
+    const harness = setup();
     const source = 54;
-    board.selectSquare(source);
-    const before = board.position;
-    const legalDestinations = new Set(board.legalDestinations);
+    harness.board.selectSquare(source);
+    const hints = new Set(harness.board.legalDestinations);
+    const before = positionJson(harness.hud.position);
 
     for (let destination = 0; destination < 90; destination += 1) {
-      if (legalDestinations.has(destination)) {
+      if (hints.has(destination)) {
         continue;
       }
-      const result = board.playMove({ from: source, to: destination });
-      expect(result.ok).toBe(false);
-      expect(positionJson(board.position)).toBe(positionJson(before));
+      harness.board.selectSquare(source);
+      const interaction = harness.board.handleSquare(destination);
+      expect(interaction.move).toBeNull();
+      expect(positionJson(harness.hud.position)).toBe(before);
+      expect(harness.hud.playMove({ from: source, to: destination }).ok).toBe(false);
+      expect(positionJson(harness.hud.position)).toBe(before);
     }
   });
 
-  it('clears an illegal enemy destination without mutating the position', () => {
-    const engine = new FakeRuleEngine();
-    const board = new BoardInteraction(engine);
-    board.selectSquare(54);
-    const before = positionJson(board.position);
-    const interaction = board.handleSquare(4);
+  it('commits a board capture through the HUD session and keeps board FEN synchronized', () => {
+    const harness = setup();
+    const captureIndex = F3_CHECKMATE_SEQUENCE.findIndex((move) => move.capture !== undefined);
+    expect(captureIndex).toBeGreaterThan(0);
+    for (const move of F3_CHECKMATE_SEQUENCE.slice(0, captureIndex)) {
+      expect(harness.hud.playMove(move).ok).toBe(true);
+    }
 
-    expect(interaction.move).toBeNull();
-    expect(interaction.selection.selectedSquare).toBeNull();
-    expect(positionJson(board.position)).toBe(before);
+    const expectedCapture = F3_CHECKMATE_SEQUENCE[captureIndex];
+    harness.board.selectSquare(expectedCapture.from);
+    expect(harness.board.legalDestinations).toContain(expectedCapture.to);
+    const interaction = harness.board.handleSquare(expectedCapture.to);
+    expect(interaction.move).not.toBeNull();
+    if (interaction.move === null) {
+      throw new Error('expected capture Move');
+    }
+
+    const beforeCount = harness.hud.state.moveCount;
+    const result = harness.hud.playMove(interaction.move);
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error('expected capture to commit');
+    }
+    expect(result.captured?.id).toBe(expectedCapture.capture);
+    expect(harness.hud.state.moveCount).toBe(beforeCount + 1);
+    expect(harness.board.position.fen).toBe(harness.hud.state.position.fen);
+    expect(harness.hud.state.position.fen).toBe(harness.adapter.position.fen);
+    expect(harness.boardFen).toBe(harness.hud.state.position.fen);
   });
 
-  it('snaps a touch near a destination and returns capture animation data', () => {
-    const engine = new FakeRuleEngine();
-    const capturePosition = engine.fromFen('4k4/9/9/9/4P4/R8/p8/9/9/4K4 w - - 0 1');
-    const board = new BoardInteraction(engine, capturePosition);
-    const layout = new BoardLayout(640, 1136);
+  it('updates HUD exactly once when a board tap commits one move', () => {
+    const harness = setup();
+    harness.advance(1000);
+    const result = commitBoardMove(harness.board, harness.hud, 64, 46);
 
-    board.selectSquare(45);
-    const destinationPoint = layout.pointForSquare(54);
-    const snapped = layout.nearestSquare({
-      x: destinationPoint.x - layout.step * 0.18,
-      y: destinationPoint.y + layout.step * 0.18,
-    });
-    expect(snapped).toBe(54);
-    expect(board.legalDestinations).toContain(54);
-
-    const result = board.playTo(snapped as number);
     expect(result?.ok).toBe(true);
-    if (result === null || !result.ok) {
-      throw new Error('expected capture move to commit');
-    }
+    expect(harness.hud.state.moveCount).toBe(1);
+    expect(harness.hud.state.moves).toHaveLength(1);
+    expect(harness.board.position.fen).toBe(harness.hud.state.position.fen);
+    expect(harness.board.position).toEqual(harness.adapter.snapshot().position);
+    expect(harness.boardFen).toBe(harness.adapter.snapshot().position.fen);
+  });
 
-    expect(result.move).toEqual({ from: 45, to: 54, capture: result.captured?.id });
-    expect(result.captured).toMatchObject({ kind: 'P', side: 1, sq: 54 });
-    expect(result.after.pieces.some((piece) => piece.id === result.captured?.id)).toBe(false);
-    expect(result.after.pieces.some((piece) => piece.sq === 54 && piece.kind === 'R')).toBe(true);
-    expect(result.after.side).toBe(1);
-    expect(board.legalMoves).toEqual([]);
+  it('restores board and HUD to the exact Position after a three-ply undo', () => {
+    const harness = setup();
+    const moves: readonly Move[] = [
+      { from: 64, to: 46 },
+      { from: 6, to: 26 },
+      { from: 46, to: 52 },
+      { from: 25, to: 22 },
+      { from: 52, to: 43 },
+      { from: 19, to: 10 },
+    ];
+    for (const move of moves) {
+      expect(harness.hud.playMove(move).ok).toBe(true);
+    }
+    const expected = harness.adapter.snapshot();
+    expect(harness.hud.undoThree()).toBe(true);
+
+    const snapshot = harness.adapter.snapshot();
+    expect(harness.hud.state.moveCount).toBe(3);
+    expect(harness.hud.state.position).toEqual(snapshot.position);
+    expect(harness.hud.state.position.fen).toBe(snapshot.position.fen);
+    expect(harness.board.position).toEqual(snapshot.position);
+    expect(harness.boardFen).toBe(snapshot.position.fen);
+    expect(snapshot.moves).toEqual(moves.slice(0, 3));
+    expect(snapshot.position.fen).not.toBe(expected.position.fen);
+  });
+
+  it('rejects moves after a terminal result without changing board or session state', () => {
+    const harness = setup();
+    for (const move of F3_CHECKMATE_SEQUENCE) {
+      expect(harness.hud.playMove(move).ok).toBe(true);
+    }
+    expect(harness.hud.state.result).toEqual({ type: 'win', winner: 0, reason: 'checkmate' });
+    const before = harness.adapter.snapshot();
+    const beforeFen = harness.boardFen;
+
+    expect(harness.hud.playMove({ from: 0, to: 1 }).ok).toBe(false);
+    expect(harness.adapter.snapshot().position).toEqual(before.position);
+    expect(harness.adapter.snapshot().moves).toEqual(before.moves);
+    expect(harness.board.position.fen).toBe(before.position.fen);
+    expect(harness.boardFen).toBe(beforeFen);
+  });
+
+  it('snaps a near-point touch to the exact destination center and capture flow', () => {
+    const layout = new BoardLayout(640, 1136);
+    const point = layout.pointForSquare(54);
+    expect(
+      layout.nearestSquare({
+        x: point.x - layout.step * 0.18,
+        y: point.y + layout.step * 0.18,
+      }),
+    ).toBe(54);
+    const flippedPoint = layout.pointForSquare(54, true);
+    expect(layout.nearestSquare(flippedPoint, true)).toBe(54);
   });
 });

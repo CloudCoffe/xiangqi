@@ -19,6 +19,7 @@ export class XiangqiBoot extends Component {
   }
 
   update(): void {
+    this.shell?.tick();
     const size = view.getVisibleSize();
     if (size.width !== this.lastWidth || size.height !== this.lastHeight) {
       this.rememberViewport();

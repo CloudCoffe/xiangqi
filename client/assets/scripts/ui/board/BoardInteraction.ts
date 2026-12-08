@@ -1,38 +1,29 @@
 /**
- * Pure interaction state for board point selection and move commitment.
+ * Pure point-selection state for the board.
  *
- * All move and position data comes from the canonical core contracts. The
- * supplied RuleEngine is the authority for both legal destinations and the
- * next Position; this module never reimplements capture or movement rules.
+ * This controller never stores a Position or applies rules. It reads the one
+ * authoritative Position from the injected game authority and returns the
+ * canonical Move selected by the user. The shell then commits that Move through
+ * GameHudModel -> CoreGameAdapter -> GameSession.
  */
-import type { Move, Piece, Position, RuleEngine } from '../../core/types';
-import { FakeRuleEngine, clonePosition } from '../../core/rule-engine';
+import type { Move, Position } from '../../core/types';
+import type { CoreMoveAuthority, CoreMoveOutcome } from '../shell/CoreGameAdapter';
 import { BOARD_SQUARES } from './BoardGeometry';
+
+export type BoardMoveResult = CoreMoveOutcome;
+
+export type BoardMoveAuthority = CoreMoveAuthority;
 
 export interface SelectionState {
   readonly selectedSquare: number | null;
   readonly legalMoves: readonly Move[];
 }
 
-export type BoardMoveResult =
-  | {
-      readonly ok: true;
-      readonly before: Position;
-      readonly after: Position;
-      readonly move: Move;
-      readonly captured: Piece | null;
-    }
-  | {
-      readonly ok: false;
-      readonly before: Position;
-      readonly after: Position;
-      readonly move: null;
-      readonly captured: null;
-    };
-
 export interface BoardInteractionResult {
   readonly selection: SelectionState;
-  readonly move: BoardMoveResult | null;
+  readonly before: Position;
+  /** Canonical legal Move selected by the tap, or null when no commit occurs. */
+  readonly move: Move | null;
 }
 
 function cloneMove(move: Move): Move {
@@ -48,20 +39,15 @@ function isBoardSquare(value: number): boolean {
 }
 
 export class BoardInteraction {
-  private readonly engine: RuleEngine;
-  private positionValue: Position;
+  private readonly authority: BoardMoveAuthority;
   private selection: SelectionState = { selectedSquare: null, legalMoves: [] };
 
-  constructor(engine: RuleEngine = new FakeRuleEngine(), initialPosition?: Position) {
-    this.engine = engine;
-    const source = initialPosition ?? engine.initial();
-    // Round-trip through the engine so every accepted Position obeys the core
-    // structure and invariants, including tests that provide FEN mock positions.
-    this.positionValue = engine.fromFen(engine.toFen(source));
+  constructor(authority: BoardMoveAuthority) {
+    this.authority = authority;
   }
 
   get position(): Position {
-    return clonePosition(this.positionValue);
+    return this.authority.position;
   }
 
   get selectedSquare(): number | null {
@@ -76,10 +62,6 @@ export class BoardInteraction {
     return this.selection.legalMoves.map((move) => move.to);
   }
 
-  /**
-   * Select a side-to-move piece, switch selection to another own piece, or clear
-   * the current selection. Selecting the same point a second time cancels.
-   */
   selectSquare(square: number): SelectionState {
     if (!isBoardSquare(square)) {
       return this.clearSelection();
@@ -88,12 +70,13 @@ export class BoardInteraction {
       return this.clearSelection();
     }
 
-    const piece = this.positionValue.pieces.find((candidate) => candidate.sq === square);
-    if (!piece || piece.side !== this.positionValue.side) {
+    const position = this.authority.position;
+    const piece = position.pieces.find((candidate) => candidate.sq === square);
+    if (!piece || piece.side !== position.side) {
       return this.clearSelection();
     }
 
-    const legalMoves = this.engine.legalMoves(this.positionValue, square).map(cloneMove);
+    const legalMoves = this.authority.legalMoves(square).map(cloneMove);
     this.selection = { selectedSquare: square, legalMoves };
     return this.snapshotSelection();
   }
@@ -103,88 +86,33 @@ export class BoardInteraction {
   }
 
   /**
-   * Commit a destination selected from the current hint set. A non-hint returns
-   * null and leaves all board and selection state untouched.
-   */
-  playTo(square: number): BoardMoveResult | null {
-    if (this.selection.selectedSquare === null) {
-      return null;
-    }
-    const candidate = this.selection.legalMoves.find((move) => move.to === square);
-    if (!candidate) {
-      return null;
-    }
-    return this.playMove(candidate);
-  }
-
-  /**
-   * Validate and apply one canonical Move. Illegal moves are a complete no-op:
-   * position, selection and the returned position remain byte-for-byte equal.
-   */
-  playMove(move: Move): BoardMoveResult {
-    const before = clonePosition(this.positionValue);
-    const candidate = this.engine
-      .legalMoves(this.positionValue, move.from)
-      .find(
-        (legal) =>
-          legal.to === move.to &&
-          (move.capture === undefined || legal.capture === move.capture),
-      );
-
-    if (!candidate) {
-      return {
-        ok: false,
-        before,
-        after: clonePosition(this.positionValue),
-        move: null,
-        captured: null,
-      };
-    }
-
-    const captured =
-      candidate.capture === undefined
-        ? null
-        : this.positionValue.pieces.find((piece) => piece.id === candidate.capture) ?? null;
-    const next = this.engine.apply(this.positionValue, candidate);
-    this.positionValue = clonePosition(next);
-    this.clearSelection();
-
-    return {
-      ok: true,
-      before,
-      after: clonePosition(this.positionValue),
-      move: cloneMove(candidate),
-      captured: captured === null ? null : { ...captured },
-    };
-  }
-
-  /**
-   * One UI tap in board coordinates:
-   * - another own piece switches selection;
-   * - a legal hint commits the move and returns its animation data;
-   * - a miss or enemy point cancels without mutating the position.
+   * Resolve one tap without mutating the authoritative game state. A legal hint
+   * produces a canonical Move for the shell callback to commit.
    */
   handleSquare(square: number): BoardInteractionResult {
+    const before = this.authority.position;
     if (!isBoardSquare(square)) {
-      return { selection: this.clearSelection(), move: null };
+      return { selection: this.clearSelection(), before, move: null };
     }
 
     if (this.selection.selectedSquare !== null) {
       if (square === this.selection.selectedSquare) {
-        return { selection: this.clearSelection(), move: null };
+        return { selection: this.clearSelection(), before, move: null };
       }
-      const result = this.playTo(square);
-      if (result !== null) {
-        return { selection: this.snapshotSelection(), move: result };
+      const candidate = this.selection.legalMoves.find((move) => move.to === square);
+      if (candidate !== undefined) {
+        const selectedMove = cloneMove(candidate);
+        const selection = this.clearSelection();
+        return { selection, before, move: selectedMove };
       }
     }
 
-    const piece = this.positionValue.pieces.find((candidate) => candidate.sq === square);
-    if (piece && piece.side === this.positionValue.side) {
-      return { selection: this.selectSquare(square), move: null };
+    const piece = before.pieces.find((candidate) => candidate.sq === square);
+    if (piece && piece.side === before.side) {
+      return { selection: this.selectSquare(square), before, move: null };
     }
 
-    return { selection: this.clearSelection(), move: null };
+    return { selection: this.clearSelection(), before, move: null };
   }
 
   private clearSelection(): SelectionState {

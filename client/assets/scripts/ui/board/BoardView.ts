@@ -16,10 +16,14 @@ import {
   tween,
   type EventTouch,
 } from 'cc';
-import type { Piece, Position, RuleEngine } from '../../core/types';
-import { FakeRuleEngine } from '../../core/rule-engine';
+import type { Move, Piece, Position } from '../../core/types';
 import { BoardLayout, maxHitAreaCenterError } from './BoardGeometry';
-import { BoardInteraction, type BoardMoveResult, type SelectionState } from './BoardInteraction';
+import {
+  BoardInteraction,
+  type BoardMoveAuthority,
+  type BoardMoveResult,
+  type SelectionState,
+} from './BoardInteraction';
 import {
   createBoardTree,
   findBoardNodes,
@@ -68,7 +72,8 @@ function ensureTransform(node: Node, width: number, height: number): UITransform
 
 export interface BoardViewOptions {
   readonly flipped?: boolean;
-  readonly onMoveCommitted?: (result: BoardMoveResult) => void;
+  /** Commit the selected canonical Move through the single HUD/session path. */
+  readonly onMoveCommitted?: (move: Move) => BoardMoveResult;
   readonly onSelectionChanged?: (selection: SelectionState) => void;
 }
 
@@ -87,8 +92,7 @@ export class BoardView {
   constructor(
     viewportWidth: number,
     viewportHeight: number,
-    engine: RuleEngine = new FakeRuleEngine(),
-    position?: Position,
+    authority: BoardMoveAuthority,
     options: BoardViewOptions = {},
   ) {
     this.layout = new BoardLayout(viewportWidth, viewportHeight);
@@ -96,7 +100,7 @@ export class BoardView {
     this.options = options;
     this.node = new Node('BoardRoot');
     this.node.layer = Layers.Enum.UI_2D;
-    this.model = new BoardInteraction(engine, position);
+    this.model = new BoardInteraction(authority);
     this.assertGeometry();
     this.rebuildAll();
     this.node.on(Node.EventType.TOUCH_END, (event: unknown) => {
@@ -134,6 +138,14 @@ export class BoardView {
     this.layout = new BoardLayout(width, height);
     this.assertGeometry();
     this.animating = false;
+    this.rebuildAll();
+  }
+
+  /** Re-render after the shell pushes the HUD/session Position to the board. */
+  setPosition(position: Position): void {
+    if (position.fen !== this.model.position.fen) {
+      throw new Error('board Position diverged from the canonical HUD/session Position');
+    }
     this.rebuildAll();
   }
 
@@ -360,10 +372,39 @@ export class BoardView {
     const interaction = this.model.handleSquare(square);
     this.options.onSelectionChanged?.(interaction.selection);
     this.redrawSelection();
-    if (interaction.move?.ok) {
-      this.options.onMoveCommitted?.(interaction.move);
-      this.animateMove(interaction.move);
+    if (interaction.move !== null) {
+      const result = this.options.onMoveCommitted?.(interaction.move);
+      if (result?.ok) {
+        this.animateMove(result);
+      } else {
+        this.rebuildAll();
+      }
     }
+  }
+
+  private createPieceVisual(piece: Piece, square: number): Node {
+    const point = this.layout.pointForSquare(square, this.flippedValue);
+    const root = new Node(`MoveGhost_${piece.id}_${square}`);
+    root.layer = Layers.Enum.UI_2D;
+    this.node.addChild(root);
+    root.setPosition(point.x, point.y, 0);
+    ensureTransform(root, this.layout.step * 0.78, this.layout.step * 0.78);
+    this.drawPieceArtwork(
+      root.addComponent(Graphics),
+      { side: piece.side, kind: piece.kind },
+      this.layout.step * 0.39,
+    );
+    const glyph = new Node('Glyph');
+    glyph.layer = Layers.Enum.UI_2D;
+    root.addChild(glyph);
+    ensureTransform(glyph, this.layout.step * 0.7, this.layout.step * 0.7);
+    this.drawText(
+      glyph,
+      PIECE_GLYPHS[piece.side][piece.kind],
+      this.layout.step * 0.44,
+      piece.side === 0 ? RED : BLACK,
+    );
+    return root;
   }
 
   private animateMove(result: BoardMoveResult): void {
@@ -375,34 +416,40 @@ export class BoardView {
       this.rebuildPieces();
       return;
     }
-    const movingNode = this.pieceNodes.get(movingPiece.id);
+
+    const movingGhost = this.createPieceVisual(movingPiece, result.move.from);
+    const capturedGhost =
+      result.captured === null ? null : this.createPieceVisual(result.captured, result.captured.sq);
     const destination = this.layout.pointForSquare(result.move.to, this.flippedValue);
+    const landedNode = this.pieceNodes.get(movingPiece.id);
+    const landedOpacity =
+      landedNode === undefined
+        ? null
+        : landedNode.getComponent(UIOpacity) ?? landedNode.addComponent(UIOpacity);
+    if (landedOpacity !== null) {
+      landedOpacity.opacity = 0;
+    }
     this.animating = true;
 
-    if (result.captured !== null) {
-      const capturedNode = this.pieceNodes.get(result.captured.id);
-      if (capturedNode !== undefined) {
-        const opacity =
-          capturedNode.getComponent(UIOpacity) ?? capturedNode.addComponent(UIOpacity);
-        tween(capturedNode)
-          .to(0.14, { scale: new Vec3(0.25, 0.25, 1) })
-          .call(() => capturedNode.destroy())
-          .start();
-        tween(opacity).to(0.14, { opacity: 0 }).start();
-      }
+    if (capturedGhost !== null) {
+      const opacity =
+        capturedGhost.getComponent(UIOpacity) ?? capturedGhost.addComponent(UIOpacity);
+      tween(capturedGhost)
+        .to(0.14, { scale: new Vec3(0.25, 0.25, 1) })
+        .call(() => capturedGhost.destroy())
+        .start();
+      tween(opacity).to(0.14, { opacity: 0 }).start();
     }
 
-    if (movingNode === undefined) {
-      this.animating = false;
-      this.rebuildPieces();
-      return;
-    }
-
-    tween(movingNode)
+    tween(movingGhost)
       .to(0.18, { position: new Vec3(destination.x, destination.y, 0) })
       .call(() => {
+        movingGhost.destroy();
         this.animating = false;
-        this.rebuildPieces();
+        if (landedOpacity !== null) {
+          landedOpacity.opacity = 255;
+        }
+        this.redrawSelection();
       })
       .start();
   }
