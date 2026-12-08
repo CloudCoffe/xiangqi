@@ -61,12 +61,26 @@ describe('Android channel packaging inputs', () => {
 
     expect(devConfig.outputName).toBe('android');
     expect(releaseConfig.outputName).toBe('android-release');
-    expect(devConfig.packages.android).toEqual({
+    expect(devConfig.packages.android).toMatchObject({
       packageName: 'com.cloudcoffe.xiangqi',
       versionName: '1.2.3',
       versionCode: 1234567,
+      apiLevel: 35,
+      appABIs: ['x86_64'],
+      appBundle: false,
+      useDebugKeystore: true,
+      orientation: { portrait: true },
     });
-    expect(releaseConfig.packages.android).toEqual(devConfig.packages.android);
+    expect(releaseConfig.packages.android).toMatchObject({
+      packageName: 'com.cloudcoffe.xiangqi',
+      versionName: '1.2.3',
+      versionCode: 1234567,
+      apiLevel: 35,
+      appABIs: ['arm64-v8a', 'armeabi-v7a'],
+      appBundle: true,
+      useDebugKeystore: false,
+      orientation: { portrait: true },
+    });
     expect(webConfig).not.toHaveProperty('packages');
     expect(webConfig.outputName).toBe('web-mobile');
   });
@@ -93,8 +107,26 @@ describe('Android channel packaging inputs', () => {
       versionPolicy: 'shared-p3',
       defaultChannel: 'one',
       channels: {
-        one: { displayName: 'One', packageName: 'com.cloudcoffe.xiangqi', outputName: 'same' },
-        two: { displayName: 'Two', packageName: 'com.cloudcoffe.xiangqi', outputName: 'same' },
+        one: {
+          displayName: 'One',
+          packageName: 'com.cloudcoffe.xiangqi',
+          outputName: 'same',
+          apiLevel: 35,
+          appABIs: ['arm64-v8a'],
+          appBundle: true,
+          signingMode: 'release-external',
+          orientation: { landscapeRight: false, landscapeLeft: false, portrait: true, upsideDown: false },
+        },
+        two: {
+          displayName: 'Two',
+          packageName: 'com.cloudcoffe.xiangqi',
+          outputName: 'same',
+          apiLevel: 35,
+          appABIs: ['arm64-v8a'],
+          appBundle: true,
+          signingMode: 'release-external',
+          orientation: { landscapeRight: false, landscapeLeft: false, portrait: true, upsideDown: false },
+        },
       },
     }), 'ANDROID_CHANNEL_OUTPUT_COLLISION');
     expectCode(() => validateAndroidChannelConfig({
@@ -124,10 +156,31 @@ describe('Android channel packaging inputs', () => {
     };
 
     expect(validateExportedAndroidBuildProfile(profile, channel, version)).toBe(profile);
+    const creatorProfile = {
+      builder: {
+        options: {
+          android: {
+            packageName: channel.packageName,
+            versionName: version.versionName,
+            versionCode: version.versionCode,
+            apiLevel: 35,
+            appABIs: [...channel.appABIs],
+            appBundle: channel.appBundle,
+            useDebugKeystore: false,
+            orientation: channel.orientation,
+          },
+        },
+      },
+    };
+    expect(validateExportedAndroidBuildProfile(creatorProfile, channel, version)).toBe(creatorProfile);
     expectCode(() => validateExportedAndroidBuildProfile({
       ...profile,
       packages: { android: { ...profile.packages.android, versionCode: 999 } },
     }, channel, version), 'ANDROID_BUILD_PROFILE_VERSION_MISMATCH');
+    expectCode(() => validateExportedAndroidBuildProfile({
+      ...profile,
+      packages: { android: { ...profile.packages.android, appABIs: ['x86_64'] } },
+    }, channel, version), 'ANDROID_BUILD_PROFILE_ABI_MISMATCH');
 
     const buildConfig = createCocosBuildConfig('android', version, { androidChannel: channel });
     const merged = applyAndroidBuildProfile({
@@ -155,16 +208,28 @@ describe('Android channel packaging inputs', () => {
     try {
       const report = inspectAndroidCreatorInputs(tempRoot, scaffold, channel, { env: {} });
       expect(report.missing.length).toBeGreaterThanOrEqual(5);
-      expect(report.profilePath).toBe(path.join(tempRoot, 'client/profiles/v2/packages/builder.json'));
+      expect(report.profilePath).toBe(path.join(tempRoot, 'client/profiles/v2/packages/android.json'));
       expectCode(() => assertAndroidCreatorInputs(tempRoot, scaffold, channel, { env: {} }), 'ANDROID_CREATOR_INPUTS_MISSING');
 
       const fakeRoot = path.join(tempRoot, 'client/build/android');
-      const fakeProject = path.join(fakeRoot, 'proj/app/src/main');
-      mkdirSync(fakeProject, { recursive: true });
+      const fakeProject = path.join(fakeRoot, 'proj');
+      const fakeNative = path.join(tempRoot, 'client/native/engine/android/app');
+      const profileDir = path.join(tempRoot, 'client/profiles/v2/packages');
+      mkdirSync(path.join(fakeProject, 'gradle/wrapper'), { recursive: true });
+      mkdirSync(path.join(tempRoot, 'client/native/engine/common'), { recursive: true });
+      mkdirSync(fakeNative, { recursive: true });
+      mkdirSync(profileDir, { recursive: true });
       writeFileSync(path.join(fakeRoot, 'proj/gradle.properties'), 'org.gradle.jvmargs=-Xmx2048m\n', 'utf8');
-      writeFileSync(path.join(fakeRoot, 'proj/app/build.gradle'), '// test fixture\n', 'utf8');
-      writeFileSync(path.join(fakeProject, 'AndroidManifest.xml'), '<manifest />\n', 'utf8');
-      expect(readFileSync(path.join(fakeProject, 'AndroidManifest.xml'), 'utf8')).toContain('<manifest');
+      writeFileSync(path.join(fakeRoot, 'proj/settings.gradle'), 'include \':app\'\n', 'utf8');
+      writeFileSync(path.join(fakeRoot, 'proj/gradle/wrapper/gradle-wrapper.properties'), 'distributionUrl=https://example.invalid/gradle.zip\n', 'utf8');
+      writeFileSync(path.join(fakeNative, 'build.gradle'), '// test fixture\n', 'utf8');
+      writeFileSync(path.join(fakeNative, 'AndroidManifest.xml'), '<manifest />\n', 'utf8');
+      writeFileSync(path.join(profileDir, 'android.json'), JSON.stringify({
+        builder: { options: { android: { packageName: channel.packageName, appABIs: channel.appABIs } } },
+      }), 'utf8');
+      const complete = assertAndroidCreatorInputs(tempRoot, scaffold, channel, { env: {} });
+      expect(complete.missing).toEqual([]);
+      expect(readFileSync(path.join(fakeNative, 'AndroidManifest.xml'), 'utf8')).toContain('<manifest');
     } finally {
       if (tempRoot.startsWith(tmpdir())) {
         rmSync(tempRoot, { recursive: true, force: true });
@@ -177,7 +242,7 @@ describe('Android channel packaging inputs', () => {
     expectCode(() => parseArgs(['web-mobile', '--channel', 'release']), 'INVALID_ANDROID_CHANNEL');
   });
 
-  it('validates static config and fails explicitly when Creator inputs are required', () => {
+  it('validates static config and accepts complete generated Creator inputs', () => {
     const env = { ...process.env };
     delete env.XQ_ANDROID_CHANNEL;
     delete env.XQ_ANDROID_BUILD_PROFILE;
@@ -195,13 +260,14 @@ describe('Android channel packaging inputs', () => {
     });
     expect(report.creatorInputs.missing.length).toBeGreaterThan(0);
 
-    const requiredResult = spawnSync(process.execPath, [validatorScript, '--require-creator-inputs'], {
+    const requiredResult = spawnSync(process.execPath, [validatorScript, '--require-creator-inputs', '--json'], {
       cwd: repoRoot,
       encoding: 'utf8',
       env,
     });
-    expect(requiredResult.status).not.toBe(0);
-    expect(requiredResult.stderr).toMatch(/ANDROID_CREATOR_INPUTS_MISSING/);
-    expect(requiredResult.stderr).toMatch(/No APK\/AAB was generated/);
+    expect(requiredResult.status).toBe(0);
+    const requiredReport = JSON.parse(requiredResult.stdout);
+    expect(requiredReport.profilePresent).toBe(true);
+    expect(requiredReport.creatorInputs.missing).toEqual([]);
   });
 });

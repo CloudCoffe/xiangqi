@@ -7,12 +7,32 @@
     "dev": {
       "displayName": "Xiangqi Dev",
       "packageName": "com.cloudcoffe.xiangqi",
-      "outputName": "android"
+      "outputName": "android",
+      "apiLevel": 35,
+      "appABIs": ["x86_64"],
+      "appBundle": false,
+      "signingMode": "debug",
+      "orientation": {
+        "landscapeRight": false,
+        "landscapeLeft": false,
+        "portrait": true,
+        "upsideDown": false
+      }
     },
     "release": {
       "displayName": "Xiangqi",
       "packageName": "com.cloudcoffe.xiangqi",
-      "outputName": "android-release"
+      "outputName": "android-release",
+      "apiLevel": 35,
+      "appABIs": ["arm64-v8a", "armeabi-v7a"],
+      "appBundle": true,
+      "signingMode": "release-external",
+      "orientation": {
+        "landscapeRight": false,
+        "landscapeLeft": false,
+        "portrait": true,
+        "upsideDown": false
+      }
     }
   }
 }

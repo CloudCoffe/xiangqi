@@ -72,6 +72,16 @@ describe('build version resolution', () => {
       packageName: 'com.cloudcoffe.xiangqi',
       versionName: '1.2.3',
       versionCode: 1002003,
+      apiLevel: 35,
+      appABIs: ['arm64-v8a'],
+      appBundle: false,
+      useDebugKeystore: false,
+      orientation: {
+        landscapeRight: false,
+        landscapeLeft: false,
+        portrait: true,
+        upsideDown: false,
+      },
     });
     expect(createCocosBuildConfig('android', version)).toEqual(android);
     expect(JSON.stringify(android)).not.toMatch(/builtAt|timestamp/);

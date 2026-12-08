@@ -4,8 +4,9 @@
   "status": "creator-export-required",
   "profile": {
     "exportFrom": "Cocos Creator 3.8.8 Build panel",
-    "defaultPath": "client/profiles/v2/packages/builder.json",
-    "overrideEnv": "XQ_ANDROID_BUILD_PROFILE"
+    "defaultPath": "client/profiles/v2/packages/android.json",
+    "overrideEnv": "XQ_ANDROID_BUILD_PROFILE",
+    "format": "creator-3.8.8-builder-options-or-packages-android"
   },
   "nativeTemplate": {
     "status": "creator-generate-required",
@@ -17,8 +18,12 @@
     "projectRoot": "client/build/<outputName>/proj",
     "requiredFiles": [
       "proj/gradle.properties",
-      "proj/app/build.gradle",
-      "proj/app/src/main/AndroidManifest.xml"
+      "proj/settings.gradle",
+      "proj/gradle/wrapper/gradle-wrapper.properties"
+    ],
+    "requiredRepoFiles": [
+      "client/native/engine/android/app/build.gradle",
+      "client/native/engine/android/app/AndroidManifest.xml"
     ]
   },
   "acceptancePending": [

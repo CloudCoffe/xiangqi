@@ -184,14 +184,27 @@ export function createCocosBuildConfig(targetValue, version, options = {}) {
     return common;
   }
 
+  const android = {
+    packageName: androidChannel?.packageName ?? DEFAULT_ANDROID_PACKAGE,
+    versionName: version.versionName,
+    versionCode: version.versionCode,
+    apiLevel: androidChannel?.apiLevel ?? 35,
+    appABIs: androidChannel?.appABIs ?? ['arm64-v8a'],
+    appBundle: androidChannel?.appBundle ?? false,
+    useDebugKeystore: androidChannel?.signingMode === 'debug',
+    orientation: androidChannel?.orientation ?? {
+      landscapeRight: false,
+      landscapeLeft: false,
+      portrait: true,
+      upsideDown: false,
+    },
+  };
+  for (const key of ['sdkPath', 'ndkPath', 'javaHome', 'javaPath']) {
+    const value = options.androidToolchain?.[key];
+    if (typeof value === 'string' && value.trim() !== '') android[key] = value;
+  }
   return {
     ...common,
-    packages: {
-      android: {
-        packageName: androidChannel?.packageName ?? DEFAULT_ANDROID_PACKAGE,
-        versionName: version.versionName,
-        versionCode: version.versionCode,
-      },
-    },
+    packages: { android },
   };
 }

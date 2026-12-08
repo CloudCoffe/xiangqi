@@ -98,7 +98,8 @@ function main() {
   const version = getRepositoryBuildVersion(repoRoot);
   const scaffold = loadAndroidProfileScaffold(repoRoot);
   const report = inspectAndroidCreatorInputs(repoRoot, scaffold, channel);
-  const profile = loadProfileIfPresent(report.profilePath);
+  const profileOverride = process.env[scaffold.overrideEnv];
+  const profile = profileOverride ? loadProfileIfPresent(report.profilePath) : null;
   if (profile !== null) {
     validateExportedAndroidBuildProfile(profile, channel, version, report.profilePath);
   }
@@ -118,14 +119,21 @@ function main() {
       displayName: channel.displayName,
       packageName: channel.packageName,
       outputName: channel.outputName,
+      apiLevel: channel.apiLevel,
+      appABIs: channel.appABIs,
+      appBundle: channel.appBundle,
+      signingMode: channel.signingMode,
       source: channel.source,
     },
     profilePath: report.profilePath,
-    profilePresent: profile !== null,
+    profilePresent: report.profileUsable,
+    profileExists: report.profileExists,
+    profileApplied: profile !== null,
+    profileIssue: report.profileIssue,
     creatorInputs: {
       required: report.required.length,
       present: report.present.map((item) => item.id),
-      missing: report.missing.map((item) => ({ id: item.id, path: item.path })),
+      missing: report.missing.map((item) => ({ id: item.id, path: item.path, reason: item.reason ?? null })),
     },
     artifactProduced: false,
   };
@@ -142,7 +150,7 @@ function main() {
   } else {
     console.warn(`[android:config] Creator inputs pending (${report.missing.length} missing). This validates configuration only; no APK/AAB exists.`);
     for (const item of report.missing) {
-      console.warn(`[android:config] missing ${item.id}: ${item.path}`);
+      console.warn(`[android:config] missing ${item.id}: ${item.path}${item.reason ? ` (${item.reason})` : ''}`);
     }
   }
 }

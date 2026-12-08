@@ -14,6 +14,8 @@ const CHANNEL_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const OUTPUT_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SECRET_KEY_PATTERN = /(password|passwd|secret|token|keystore)/i;
+const ANDROID_APP_ABIS = new Set(['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']);
+const ANDROID_SIGNING_MODES = new Set(['debug', 'release-external']);
 
 export class AndroidPackagingError extends BuildConfigError {
   constructor(message, code, details = {}) {
@@ -136,11 +138,65 @@ export function validateAndroidChannelConfig(config, { filePath = ANDROID_CHANNE
       OUTPUT_NAME_PATTERN,
       'ANDROID_CHANNEL_OUTPUT_NAME_INVALID',
     );
+    if (!Number.isInteger(rawChannel.apiLevel) || rawChannel.apiLevel < 19 || rawChannel.apiLevel > 100) {
+      throw new AndroidPackagingError(
+        `channels.${id}.apiLevel must be an integer from 19 through 100.`,
+        'ANDROID_CHANNEL_API_LEVEL_INVALID',
+      );
+    }
+    if (!Array.isArray(rawChannel.appABIs) || rawChannel.appABIs.length === 0) {
+      throw new AndroidPackagingError(
+        `channels.${id}.appABIs must be a non-empty array.`,
+        'ANDROID_CHANNEL_ABI_INVALID',
+      );
+    }
+    const appABIs = rawChannel.appABIs.map((abi) => {
+      if (typeof abi !== 'string' || !ANDROID_APP_ABIS.has(abi)) {
+        throw new AndroidPackagingError(
+          `channels.${id}.appABIs contains unsupported ABI "${String(abi)}".`,
+          'ANDROID_CHANNEL_ABI_INVALID',
+        );
+      }
+      return abi;
+    });
+    if (new Set(appABIs).size !== appABIs.length) {
+      throw new AndroidPackagingError(`channels.${id}.appABIs contains duplicates.`, 'ANDROID_CHANNEL_ABI_INVALID');
+    }
+    if (typeof rawChannel.appBundle !== 'boolean') {
+      throw new AndroidPackagingError(`channels.${id}.appBundle must be a boolean.`, 'ANDROID_CHANNEL_BUNDLE_INVALID');
+    }
+    if (!ANDROID_SIGNING_MODES.has(rawChannel.signingMode)) {
+      throw new AndroidPackagingError(
+        `channels.${id}.signingMode must be "debug" or "release-external"; signing credentials stay outside the repository.`,
+        'ANDROID_CHANNEL_SIGNING_MODE_INVALID',
+      );
+    }
+    if (!isPlainObject(rawChannel.orientation)) {
+      throw new AndroidPackagingError(`channels.${id}.orientation must be a JSON object.`, 'ANDROID_CHANNEL_ORIENTATION_INVALID');
+    }
+    const orientation = {};
+    for (const key of ['landscapeRight', 'landscapeLeft', 'portrait', 'upsideDown']) {
+      if (typeof rawChannel.orientation[key] !== 'boolean') {
+        throw new AndroidPackagingError(
+          `channels.${id}.orientation.${key} must be a boolean.`,
+          'ANDROID_CHANNEL_ORIENTATION_INVALID',
+        );
+      }
+      orientation[key] = rawChannel.orientation[key];
+    }
+    if (!Object.values(orientation).some(Boolean)) {
+      throw new AndroidPackagingError(`channels.${id}.orientation must enable at least one direction.`, 'ANDROID_CHANNEL_ORIENTATION_INVALID');
+    }
     normalizedChannels[id] = Object.freeze({
       id,
       displayName: rawChannel.displayName,
       packageName,
       outputName,
+      apiLevel: rawChannel.apiLevel,
+      appABIs: Object.freeze(appABIs),
+      appBundle: rawChannel.appBundle,
+      signingMode: rawChannel.signingMode,
+      orientation: Object.freeze(orientation),
     });
   }
   if (!Object.hasOwn(normalizedChannels, config.defaultChannel)) {
@@ -201,6 +257,11 @@ export function createAndroidChannelMetadata(channel, version) {
     displayName: channel.displayName,
     packageName: channel.packageName,
     outputName: channel.outputName,
+    apiLevel: channel.apiLevel,
+    appABIs: channel.appABIs,
+    appBundle: channel.appBundle,
+    signingMode: channel.signingMode,
+    orientation: channel.orientation,
     versionName: version.versionName,
     versionCode: version.versionCode,
     buildId: version.buildId,
@@ -241,12 +302,16 @@ export function validateAndroidProfileScaffold(scaffold) {
   const requiredFiles = scaffold.generatedProject.requiredFiles.map((value, index) =>
     requireRelativePath(value, `generatedProject.requiredFiles[${index}]`),
   );
+  const requiredRepoFiles = (scaffold.generatedProject.requiredRepoFiles ?? []).map((value, index) =>
+    requireRelativePath(value, `generatedProject.requiredRepoFiles[${index}]`),
+  );
   return Object.freeze({
     defaultPath,
     overrideEnv: 'XQ_ANDROID_BUILD_PROFILE',
     commonRoot,
     androidRoot,
     requiredFiles: Object.freeze(requiredFiles),
+    requiredRepoFiles: Object.freeze(requiredRepoFiles),
   });
 }
 
@@ -256,6 +321,14 @@ export function loadAndroidProfileScaffold(repoRoot, options = {}) {
   return validateAndroidProfileScaffold(parsed);
 }
 
+export function getAndroidBuildProfileOptions(profile) {
+  if (!isPlainObject(profile)) return null;
+  for (const candidate of [profile.packages?.android, profile.builder?.options?.android, profile.options?.android]) {
+    if (isPlainObject(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function validateExportedAndroidBuildProfile(profile, channel, version, profilePath = 'Android build profile') {
   if (!isPlainObject(profile)) {
     throw new AndroidPackagingError(`${profilePath} must be a JSON object.`, 'ANDROID_BUILD_PROFILE_INVALID');
@@ -263,9 +336,9 @@ export function validateExportedAndroidBuildProfile(profile, channel, version, p
   if (profile.platform !== undefined && profile.platform !== 'android') {
     throw new AndroidPackagingError(`${profilePath} targets "${String(profile.platform)}", not Android.`, 'ANDROID_BUILD_PROFILE_TARGET_MISMATCH');
   }
-  const android = profile.packages?.android;
-  if (!isPlainObject(android)) {
-    throw new AndroidPackagingError(`${profilePath} has no packages.android build options.`, 'ANDROID_BUILD_PROFILE_INVALID');
+  const android = getAndroidBuildProfileOptions(profile);
+  if (android === null) {
+    throw new AndroidPackagingError(`${profilePath} has no Creator Android build options (packages.android or builder.options.android).`, 'ANDROID_BUILD_PROFILE_INVALID');
   }
   if (android.packageName !== undefined && android.packageName !== channel.packageName) {
     throw new AndroidPackagingError(
@@ -283,6 +356,34 @@ export function validateExportedAndroidBuildProfile(profile, channel, version, p
     throw new AndroidPackagingError(
       `${profilePath} versionCode "${android.versionCode}" does not match P3 versionCode "${version.versionCode}".`,
       'ANDROID_BUILD_PROFILE_VERSION_MISMATCH',
+    );
+  }
+  if (android.apiLevel !== undefined && android.apiLevel !== channel.apiLevel) {
+    throw new AndroidPackagingError(
+      `${profilePath} apiLevel "${String(android.apiLevel)}" does not match channel "${channel.id}" apiLevel ${channel.apiLevel}.`,
+      'ANDROID_BUILD_PROFILE_API_LEVEL_MISMATCH',
+    );
+  }
+  if (android.appABIs !== undefined) {
+    const profileABIs = Array.isArray(android.appABIs) ? android.appABIs : null;
+    if (profileABIs === null || profileABIs.length !== channel.appABIs.length
+      || profileABIs.some((abi, index) => abi !== channel.appABIs[index])) {
+      throw new AndroidPackagingError(
+        `${profilePath} appABIs must match channel "${channel.id}" appABIs [${channel.appABIs.join(', ')}].`,
+        'ANDROID_BUILD_PROFILE_ABI_MISMATCH',
+      );
+    }
+  }
+  if (android.appBundle !== undefined && android.appBundle !== channel.appBundle) {
+    throw new AndroidPackagingError(
+      `${profilePath} appBundle "${String(android.appBundle)}" does not match channel "${channel.id}" appBundle ${channel.appBundle}.`,
+      'ANDROID_BUILD_PROFILE_BUNDLE_MISMATCH',
+    );
+  }
+  if (android.useDebugKeystore !== undefined && android.useDebugKeystore !== (channel.signingMode === 'debug')) {
+    throw new AndroidPackagingError(
+      `${profilePath} useDebugKeystore does not match channel "${channel.id}" signingMode "${channel.signingMode}".`,
+      'ANDROID_BUILD_PROFILE_SIGNING_MODE_MISMATCH',
     );
   }
   return profile;
@@ -337,9 +438,13 @@ export function loadExportedAndroidBuildProfile(profilePath, channel, version) {
 }
 
 export function applyAndroidBuildProfile(profile, buildConfig, channel, version, profilePath = 'Android build profile') {
-  validateExportedAndroidBuildProfile(profile, channel, version, profilePath);
-  const stableProfile = cloneStableProfile(profile);
-  return mergeBuildOverrides(stableProfile, buildConfig);
+  const validated = validateExportedAndroidBuildProfile(profile, channel, version, profilePath);
+  const stableAndroid = cloneStableProfile(getAndroidBuildProfileOptions(validated));
+  const merged = cloneStableProfile(buildConfig);
+  if (isPlainObject(merged.packages?.android)) {
+    merged.packages.android = mergeBuildOverrides(stableAndroid, merged.packages.android);
+  }
+  return merged;
 }
 
 export function inspectAndroidCreatorInputs(repoRoot, scaffold, channel, options = {}) {
@@ -349,25 +454,47 @@ export function inspectAndroidCreatorInputs(repoRoot, scaffold, channel, options
     ? path.resolve(repoRoot, profileOverride)
     : path.join(repoRoot, scaffold.defaultPath);
   const generatedRoot = path.join(repoRoot, 'client', 'build', channel.outputName);
+  let profileExists = false;
+  let profileUsable = false;
+  let profileIssue = null;
+  if (existsSync(profilePath)) {
+    profileExists = true;
+    try {
+      const profile = JSON.parse(readFileSync(profilePath, 'utf8'));
+      profileUsable = getAndroidBuildProfileOptions(profile) !== null;
+      if (!profileUsable) profileIssue = 'JSON exists but has no packages.android or builder.options.android build options';
+    } catch (error) {
+      profileIssue = `JSON is invalid: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
   const required = [
-    { id: 'creator-profile', path: profilePath },
+    {
+      id: 'creator-profile',
+      path: profilePath,
+      ...(profileIssue === null ? {} : { reason: profileIssue }),
+    },
     { id: 'native-common-template', path: path.join(repoRoot, scaffold.commonRoot) },
     { id: 'native-android-template', path: path.join(repoRoot, scaffold.androidRoot) },
     ...scaffold.requiredFiles.map((file) => ({
       id: `generated-${file}`,
       path: path.join(generatedRoot, file),
     })),
+    ...scaffold.requiredRepoFiles.map((file) => ({
+      id: `repo-${file}`,
+      path: path.join(repoRoot, file),
+    })),
   ];
-  const present = required.filter((item) => existsSync(item.path));
-  const missing = required.filter((item) => !existsSync(item.path));
-  return { profilePath, generatedRoot, required, present, missing };
+  const present = required.filter((item) => item.id === 'creator-profile' ? profileUsable : existsSync(item.path));
+  const missing = required.filter((item) => !present.includes(item));
+  return { profilePath, profileExists, profileUsable, profileIssue, generatedRoot, required, present, missing };
 }
 
 export function assertAndroidCreatorInputs(repoRoot, scaffold, channel, options = {}) {
   const report = inspectAndroidCreatorInputs(repoRoot, scaffold, channel, options);
   if (report.missing.length > 0) {
+    const details = report.missing.map((item) => item.reason ? `${item.path} (${item.reason})` : item.path).join(', ');
     throw new AndroidPackagingError(
-      `Cocos Creator ${TARGET_VERSION} Android inputs are incomplete. Missing: ${report.missing.map((item) => item.path).join(', ')}. No APK/AAB was generated.`,
+      `Cocos Creator ${TARGET_VERSION} Android inputs are incomplete. Missing or unusable: ${details}. No APK/AAB was generated.`,
       'ANDROID_CREATOR_INPUTS_MISSING',
       report,
     );

@@ -169,6 +169,19 @@ function hasDirectoryEntries(directory) {
   }
 }
 
+function resolveAndroidToolchain(env) {
+  const sdkPath = env.ANDROID_HOME?.trim() || env.ANDROID_SDK_ROOT?.trim() || '';
+  const ndkPath = env.ANDROID_NDK_HOME?.trim() || env.ANDROID_NDK_ROOT?.trim()
+    || (sdkPath ? path.join(sdkPath, 'ndk', '28.2.13676358') : '');
+  const javaHome = env.JAVA_HOME?.trim() || '';
+  return {
+    sdkPath,
+    ndkPath,
+    javaHome,
+    javaPath: javaHome ? path.join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : '',
+  };
+}
+
 function writeVersionMetadata(outDir, target, version, generator, androidChannel = null) {
   const metadata = {
     schemaVersion: 1,
@@ -186,11 +199,37 @@ function writeVersionMetadata(outDir, target, version, generator, androidChannel
             displayName: androidChannel.displayName,
             packageName: androidChannel.packageName,
             outputName: androidChannel.outputName,
+            apiLevel: androidChannel.apiLevel,
+            appABIs: androidChannel.appABIs,
+            appBundle: androidChannel.appBundle,
+            signingMode: androidChannel.signingMode,
             source: androidChannel.source,
           },
         }),
   };
-  writeFileSync(path.join(outDir, 'build-version.json'), `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
+  const metadataText = `${JSON.stringify(metadata, null, 2)}\n`;
+  writeFileSync(path.join(outDir, 'build-version.json'), metadataText, 'utf8');
+  if (target.key === 'android' && existsSync(path.join(outDir, 'data'))) {
+    writeFileSync(path.join(outDir, 'data', 'build-version.json'), metadataText, 'utf8');
+  }
+}
+
+function writeAndroidGradleVersionProperties(outDir, version, channel) {
+  const propertiesPath = path.join(outDir, 'proj', 'gradle.properties');
+  if (!existsSync(propertiesPath)) {
+    throw new BuildConfigError(
+      `Cocos Creator Android output is missing ${propertiesPath}.`,
+      'CREATOR_OUTPUT_MISSING',
+      { path: propertiesPath },
+    );
+  }
+  const marker = '# P3/Cocos Android acceptance version injection';
+  const lines = readFileSync(propertiesPath, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('PROP_VERSION_CODE=') && !line.startsWith('PROP_VERSION_NAME=') && !line.startsWith('PROP_ANDROID_CHANNEL='));
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  lines.push('', marker, `PROP_VERSION_CODE=${version.versionCode}`, `PROP_VERSION_NAME=${version.versionName}`, `PROP_ANDROID_CHANNEL=${channel.id}`, '');
+  writeFileSync(propertiesPath, lines.join('\n'), 'utf8');
 }
 
 function injectWebVersion(indexFile, version) {
@@ -314,7 +353,10 @@ export function executeBuild(options = {}) {
     );
   }
 
-  let buildConfig = createCocosBuildConfig(target, version, { androidChannel });
+  let buildConfig = createCocosBuildConfig(target, version, {
+    androidChannel,
+    androidToolchain: target.key === 'android' ? resolveAndroidToolchain(env) : null,
+  });
   let buildProfilePath = null;
   if (androidChannel !== null && env.XQ_ANDROID_BUILD_PROFILE) {
     buildProfilePath = path.resolve(repoRoot, env.XQ_ANDROID_BUILD_PROFILE);
@@ -337,6 +379,10 @@ export function executeBuild(options = {}) {
       `Cocos Creator reported success but produced no files under ${path.relative(repoRoot, outDir)}.`,
       'CREATOR_OUTPUT_MISSING',
     );
+  }
+
+  if (target.key === 'android') {
+    writeAndroidGradleVersionProperties(outDir, version, androidChannel);
   }
 
   if (target.outputKind === 'web') {
