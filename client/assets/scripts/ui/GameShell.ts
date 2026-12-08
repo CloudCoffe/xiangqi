@@ -15,13 +15,15 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { Move } from '../core/types';
+import type { Move, SaveGame } from '../core/types';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import type { CoreGameAdapter } from './shell/CoreGameAdapter';
 import { createCoreGameAdapter } from './shell/CoreGameAdapter';
 import { GameHudModel } from './shell/GameHudModel';
 import { GameHudView } from './shell/GameHudView';
+import { ReplayTimelineModel, type ReplayTimelineState } from './shell/ReplayTimelineModel';
+import { ReplayView } from './shell/ReplayView';
 
 const UI_2D = Layers.Enum.UI_2D;
 const TEXT = new Color(244, 230, 205, 255);
@@ -78,6 +80,7 @@ export class GameShell {
   readonly root: Node;
   readonly board: BoardView;
   readonly hud: GameHudModel;
+  private readonly adapter: CoreGameAdapter;
   private readonly background: Graphics;
   private readonly panel: Graphics;
   private readonly title: Label;
@@ -85,11 +88,16 @@ export class GameShell {
   private readonly panelNode: Node;
   private readonly flipNode: Node;
   private readonly hudView: GameHudView;
+  private readonly replayView: ReplayView;
+  private replayModel: ReplayTimelineModel | null = null;
+  private replayUnsubscribe: (() => void) | null = null;
+  private replayModeValue = false;
   private viewportWidth = 640;
   private viewportHeight = 1136;
   private renderedFen = '';
 
   constructor(canvas: Node, adapter: CoreGameAdapter = createCoreGameAdapter()) {
+    this.adapter = adapter;
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'M1GameShell', 640, 1136);
@@ -135,11 +143,65 @@ export class GameShell {
     this.renderedFen = this.hud.state.position.fen;
     this.hudView.render(this.hud.state);
 
+    this.replayView = new ReplayView(this.root, (command) => {
+      this.replayModel?.execute(command);
+    });
+
     this.resize();
+  }
+
+  get replayMode(): boolean {
+    return this.replayModeValue;
+  }
+
+  /**
+   * F5 seam: load a recorded SaveGame through CoreGameAdapter -> Replay.
+   * Replay rendering never mutates the live GameSession.
+   */
+  openReplay(record: SaveGame): ReplayTimelineState {
+    const model = new ReplayTimelineModel(record, this.adapter);
+    this.replayUnsubscribe?.();
+    this.replayModel = model;
+    this.replayModeValue = true;
+    this.hudView.node.active = false;
+    this.replayView.node.active = true;
+    this.board.setInteractionEnabled(false);
+    this.title.string = '象棋 · 棋谱回放';
+    this.subtitle.string = 'F5 · 逐步复盘';
+
+    const render = (state: ReplayTimelineState): void => {
+      this.replayView.render(state);
+      this.board.setDisplayPosition(state.position);
+      this.renderedFen = state.position.fen;
+    };
+    this.replayUnsubscribe = model.subscribe(render);
+    render(model.state);
+    return model.state;
+  }
+
+  /** Return the board and HUD to the unchanged live session. */
+  closeReplay(): void {
+    if (!this.replayModeValue) {
+      return;
+    }
+    this.replayUnsubscribe?.();
+    this.replayUnsubscribe = null;
+    this.replayModel = null;
+    this.replayModeValue = false;
+    this.replayView.node.active = false;
+    this.hudView.node.active = true;
+    this.board.setInteractionEnabled(true);
+    this.title.string = '象棋 · 单机对局';
+    this.subtitle.string = 'M1 · 人机闭环';
+    this.renderedFen = this.hud.state.position.fen;
+    this.hudView.render(this.hud.state);
   }
 
   /** F2/F3 seam: every move advances the canonical HUD/session exactly once. */
   playMove(move: Move): boolean {
+    if (this.replayModeValue) {
+      return false;
+    }
     const result = this.hud.playMove(move);
     if (result.ok) {
       this.board.setPosition(this.hud.state.position);
@@ -148,7 +210,9 @@ export class GameShell {
   }
 
   tick(): void {
-    this.hud.tick();
+    if (!this.replayModeValue) {
+      this.hud.tick();
+    }
   }
 
   resize(): void {
@@ -195,5 +259,6 @@ export class GameShell {
     this.subtitle.node.setPosition(0, top - 70, 0);
     this.flipNode.setPosition(this.viewportWidth / 2 - 72, top - 38, 0);
     this.hudView.resize(this.viewportWidth, this.viewportHeight);
+    this.replayView.resize(this.viewportWidth, this.viewportHeight);
   }
 }

@@ -88,6 +88,8 @@ export class BoardView {
   private readonly pieceNodes = new Map<number, Node>();
   private hitAreaCountValue = 0;
   private animating = false;
+  private interactionEnabledValue = true;
+  private displayPositionValue: Position | null = null;
 
   constructor(
     viewportWidth: number,
@@ -122,6 +124,10 @@ export class BoardView {
     return this.hitAreaCountValue;
   }
 
+  get interactionEnabled(): boolean {
+    return this.interactionEnabledValue;
+  }
+
   /**
    * Runtime self-check hooks used by acceptance evidence. The test suite proves
    * zero center error for all 90 points; these values expose the same invariant.
@@ -146,6 +152,27 @@ export class BoardView {
     if (position.fen !== this.model.position.fen) {
       throw new Error('board Position diverged from the canonical HUD/session Position');
     }
+    this.rebuildAll();
+  }
+
+  /** Disable move gestures while a replay presentation owns the board. */
+  setInteractionEnabled(enabled: boolean): void {
+    if (this.interactionEnabledValue === enabled) {
+      return;
+    }
+    this.interactionEnabledValue = enabled;
+    this.displayPositionValue = null;
+    this.animating = false;
+    this.model.cancelSelection();
+    this.rebuildAll();
+  }
+
+  /** Render a replay frame without changing the live GameSession authority. */
+  setDisplayPosition(position: Position): void {
+    if (this.interactionEnabledValue) {
+      throw new Error('display-only Position requires disabled board interaction');
+    }
+    this.displayPositionValue = position;
     this.rebuildAll();
   }
 
@@ -179,7 +206,7 @@ export class BoardView {
     this.piecesLayer = null;
     this.overlay = null;
 
-    const tree = createBoardTree(this.model.position, this.layout, { flipped: this.flippedValue });
+    const tree = createBoardTree(this.currentBoardPosition(), this.layout, { flipped: this.flippedValue });
     ensureTransform(
       this.node,
       tree.size?.width ?? this.layout.width,
@@ -355,7 +382,7 @@ export class BoardView {
   }
 
   private handleTouch(event: EventTouch): void {
-    if (this.animating) {
+    if (!this.interactionEnabledValue || this.animating) {
       return;
     }
     const transform = this.node.getComponent(UITransform);
@@ -454,6 +481,10 @@ export class BoardView {
       .start();
   }
 
+  private currentBoardPosition(): Position {
+    return this.displayPositionValue ?? this.model.position;
+  }
+
   private rebuildPieces(): void {
     for (const node of this.pieceNodes.values()) {
       node.destroy();
@@ -464,7 +495,7 @@ export class BoardView {
       return;
     }
 
-    const tree = createBoardTree(this.model.position, this.layout, { flipped: this.flippedValue });
+    const tree = createBoardTree(this.currentBoardPosition(), this.layout, { flipped: this.flippedValue });
     for (const spec of findBoardNodes(tree, 'Piece')) {
       this.materializeNode(spec, this.piecesLayer, null);
     }
