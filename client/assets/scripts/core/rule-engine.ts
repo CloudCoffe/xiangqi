@@ -539,6 +539,69 @@ function applyMoveUnchecked(p: Position, move: Move): Position {
   };
 }
 
+
+
+function repetitionKey(fen: string): string {
+  const fields = fen.trim().split(/\s+/);
+  return String(fields[0] ?? '') + ' ' + String(fields[1] ?? '');
+}
+
+function repeatedHistoryPositions(p: Position, history: readonly string[]): string[] {
+  const positions = history.slice();
+  if (positions.length === 0 || repetitionKey(positions[positions.length - 1]) !== repetitionKey(p.fen)) {
+    positions.push(p.fen);
+  }
+  return positions;
+}
+
+function perpetualChecker(
+  positions: readonly string[],
+  from: number,
+  to: number,
+): Side | null {
+  const checksBySide: Record<Side, boolean[]> = { 0: [], 1: [] };
+  for (let index = from + 1; index <= to; index += 1) {
+    const before = parseFen(positions[index - 1]);
+    const after = parseFen(positions[index]);
+    const movedSide = before.side;
+    checksBySide[movedSide].push(isKingAttacked(after.pieces, (1 - movedSide) as Side));
+  }
+  const redChecks = checksBySide[0];
+  const blackChecks = checksBySide[1];
+  const redPerpetual = redChecks.length > 0 && redChecks.every(Boolean);
+  const blackPerpetual = blackChecks.length > 0 && blackChecks.every(Boolean);
+  if (redPerpetual && !blackPerpetual) {
+    return 0;
+  }
+  if (blackPerpetual && !redPerpetual) {
+    return 1;
+  }
+  return null;
+}
+
+function repetitionResult(p: Position, history: readonly string[]): GameResult | null {
+  const positions = repeatedHistoryPositions(p, history);
+  if (positions.length < 3) {
+    return null;
+  }
+  const currentKey = repetitionKey(positions[positions.length - 1]);
+  const previous: number[] = [];
+  for (let index = 0; index < positions.length - 1; index += 1) {
+    if (repetitionKey(positions[index]) === currentKey) {
+      previous.push(index);
+    }
+  }
+  if (previous.length < 2) {
+    return null;
+  }
+  const cycleStart = previous[previous.length - 2];
+  const checker = perpetualChecker(positions, cycleStart, positions.length - 1);
+  if (checker !== null) {
+    return { type: 'win', winner: (1 - checker) as Side, reason: 'perpetual' };
+  }
+  return { type: 'draw', reason: 'repetition' };
+}
+
 function isKingAttacked(pieces: readonly Piece[], side: Side): boolean {
   const king = kingSquare(pieces, side);
   const board = new Map<number, Piece>();
@@ -615,7 +678,14 @@ export class FakeRuleEngine implements RuleEngine {
     return isKingAttacked(p.pieces, side);
   }
 
-  result(p: Position, _history: string[]): GameResult {
+  result(p: Position, history: string[]): GameResult {
+    if (p.halfmoveClock >= 120) {
+      return { type: 'draw', reason: 'sixty' };
+    }
+    const repeated = repetitionResult(p, history);
+    if (repeated !== null) {
+      return repeated;
+    }
     if (this.legalMoves(p).length > 0) {
       return { type: 'none' };
     }
