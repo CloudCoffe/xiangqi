@@ -9,9 +9,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:web": "node scripts/build-web.mjs",
-    "build:web:strict": "node scripts/build-web.mjs --strict",
-    "creator:find": "node scripts/find-creator.mjs"
+    "build:web": "node scripts/build-cocos.mjs web-mobile",
+    "build:web:strict": "node scripts/build-cocos.mjs web-mobile",
+    "creator:find": "node scripts/find-creator.mjs",
+    "build:web:fallback": "node scripts/build-cocos.mjs web-mobile --non-production-fallback",
+    "build:android": "node scripts/build-cocos.mjs android",
+    "version:print": "node scripts/print-build-version.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.37.0",
