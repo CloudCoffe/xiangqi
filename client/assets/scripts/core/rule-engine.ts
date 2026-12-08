@@ -677,23 +677,143 @@ function repetitionResult(p: Position, history: readonly string[]): GameResult |
   return { type: 'draw', reason: 'repetition' };
 }
 
+/**
+ * Fast attack test used by legal-move filtering and perft. It tests the
+ * destination square directly instead of generating every opponent move.
+ */
 function isKingAttacked(pieces: readonly Piece[], side: Side): boolean {
   const king = kingSquare(pieces, side);
+  const kingFile = fileOf(king);
+  const kingRank = rankOf(king);
   const board = new Map<number, Piece>();
   for (const piece of pieces) {
     board.set(piece.sq, piece);
   }
+
   for (const piece of pieces) {
     if (piece.side === side) {
       continue;
     }
-    if (generatePieceMoves(piece, board, true).some((move) => move.to === king)) {
-      return true;
+    const file = fileOf(piece.sq);
+    const rank = rankOf(piece.sq);
+
+    if (piece.kind === 'K') {
+      if (file === kingFile) {
+        let blocked = false;
+        const low = Math.min(rank, kingRank);
+        const high = Math.max(rank, kingRank);
+        for (let scanRank = low + 1; scanRank < high; scanRank += 1) {
+          if (board.has(squareAt(file, scanRank))) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) {
+          return true;
+        }
+      }
+      if (Math.abs(file - kingFile) + Math.abs(rank - kingRank) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'R' || piece.kind === 'C') {
+      if (file !== kingFile && rank !== kingRank) {
+        continue;
+      }
+      const fileStep = Math.sign(kingFile - file);
+      const rankStep = Math.sign(kingRank - rank);
+      let screen = false;
+      let scanFile = file + fileStep;
+      let scanRank = rank + rankStep;
+      while (onBoard(scanFile, scanRank)) {
+        if (scanFile === kingFile && scanRank === kingRank) {
+          if ((piece.kind === 'R' && !screen) || (piece.kind === 'C' && screen)) {
+            return true;
+          }
+          break;
+        }
+        if (board.has(squareAt(scanFile, scanRank))) {
+          if (screen) {
+            break;
+          }
+          screen = true;
+        }
+        scanFile += fileStep;
+        scanRank += rankStep;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'N') {
+      for (const [df, dr, legFile, legRank] of HORSE_STEPS) {
+        if (kingFile - df !== file || kingRank - dr !== rank) {
+          continue;
+        }
+        if (!board.has(squareAt(file + legFile, rank + legRank))) {
+          return true;
+        }
+      }
+      continue;
+    }
+
+    if (piece.kind === 'P') {
+      const forward = piece.side === 0 ? -1 : 1;
+      const crossedRiver = piece.side === 0 ? rank <= 4 : rank >= 5;
+      if (file === kingFile && rank + forward === kingRank) {
+        return true;
+      }
+      if (crossedRiver && rank === kingRank && Math.abs(file - kingFile) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'A') {
+      if (Math.abs(file - kingFile) === 1 && Math.abs(rank - kingRank) === 1) {
+        return true;
+      }
+      continue;
+    }
+
+    if (piece.kind === 'B') {
+      if (Math.abs(file - kingFile) !== 2 || Math.abs(rank - kingRank) !== 2) {
+        continue;
+      }
+      const eyeFile = (file + kingFile) / 2;
+      const eyeRank = (rank + kingRank) / 2;
+      if (!board.has(squareAt(eyeFile, eyeRank))) {
+        return true;
+      }
     }
   }
   return false;
 }
 
+/**
+ * Count legal move sequences to a fixed depth from one position.
+ *
+ * The standard initial-position baseline is:
+ * perft(1..4) = 44, 1920, 79666, 3290240.
+ */
+export function perft(engine: RuleEngine, position: Position, depth: number): number {
+  if (!Number.isInteger(depth) || depth < 0) {
+    throw new Error(`invalid perft depth: ${String(depth)}`);
+  }
+  if (depth === 0) {
+    return 1;
+  }
+  const moves = engine.legalMoves(position);
+  if (depth === 1) {
+    return moves.length;
+  }
+  let total = 0;
+  for (const move of moves) {
+    total += perft(engine, engine.apply(position, move), depth - 1);
+  }
+  return total;
+}
 /**
  * RuleEngine implementation with real legal move generation.
  */
