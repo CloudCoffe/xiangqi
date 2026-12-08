@@ -1,0 +1,23 @@
+﻿{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": ["ES2020", "DOM"],
+    "strict": true,
+    "noImplicitAny": true,
+    "noImplicitReturns": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noEmitOnError": true,
+    "types": [],
+    "rootDir": "..",
+    "outDir": "../.orca-tmp/p2-build"
+  },
+  "include": [
+    "../client/assets/scripts/core/**/*.ts",
+    "../client/assets/scripts/ai/**/*.ts",
+    "./**/*.ts"
+  ]
+}
