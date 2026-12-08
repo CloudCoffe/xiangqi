@@ -107,11 +107,17 @@ export class ReplayView {
   private readonly previousButton: ReplayButton;
   private readonly nextButton: ReplayButton;
   private readonly lastButton: ReplayButton;
+  private readonly backButton: ReplayButton;
   private viewportWidth = 640;
   private viewportHeight = 1136;
 
-  constructor(parent: Node, onCommand: (command: ReplayCommand) => void) {
+  constructor(
+    parent: Node,
+    onCommand: (command: ReplayCommand) => void,
+    onBack: () => void = () => undefined,
+  ) {
     this.node = createNode(parent, 'F5Replay', 640, 1136);
+    this.backButton = createButton(this.node, 'ReplayBackButton', '返回主菜单', onBack, 146, 44);
     this.status = createLabel(this.node, 'ReplayStatus', '回放开始', 20, GOLD, 560, 30);
     this.step = createLabel(this.node, 'ReplayStep', '第 0 / 0 步', 16, MUTED, 560, 24);
 
@@ -158,6 +164,7 @@ export class ReplayView {
     const top = this.viewportHeight / 2;
     const bottom = -this.viewportHeight / 2;
     const notationWidth = Math.min(568, this.viewportWidth - 32);
+    this.backButton.node.setPosition(-this.viewportWidth / 2 + 82, top - 44, 0);
     const notationHeight = 126;
 
     this.status.node.setPosition(0, top - 100, 0);

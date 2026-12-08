@@ -24,7 +24,7 @@ import {
 } from './FrontendAppModel';
 
 interface ModeCard {
-  readonly entry: GameModeEntry;
+  entry: GameModeEntry;
   readonly node: Node;
   readonly graphics: Graphics;
   readonly title: ReturnType<typeof createLabel>;
@@ -74,8 +74,12 @@ export class MainMenuView {
     this.resize(640, 1136);
   }
 
-  render(settings: AppSettingsState): void {
+  render(entries: readonly GameModeEntry[], settings: AppSettingsState): void {
     for (const card of this.cards) {
+      const nextEntry = entries.find((entry) => entry.id === card.entry.id);
+      if (nextEntry !== undefined) {
+        card.entry = nextEntry;
+      }
       const available = card.entry.available;
       drawPanel(
         card.graphics,

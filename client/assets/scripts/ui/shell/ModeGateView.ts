@@ -45,9 +45,17 @@ export class ModeGateView {
 
   show(mode: Exclude<GameModeId, 'pve'>): void {
     const entry = getGameModeEntry(mode);
-    this.title.string = entry.title;
-    this.detail.string = '该入口已保留，但当前缺少依赖任务，暂不伪造可玩的残局或复盘流程。';
-    this.dependency.string = `依赖：${entry.dependency ?? '待后续任务'}`;
+    this.showUnavailable(
+      entry.title,
+      '该入口已保留，但当前运行状态不满足进入条件。',
+      entry.dependency ?? '待完成依赖任务',
+    );
+  }
+
+  showUnavailable(title: string, detail: string, dependency: string): void {
+    this.title.string = title;
+    this.detail.string = detail;
+    this.dependency.string = `依赖：${dependency}`;
   }
 
   resize(width: number, height: number): void {

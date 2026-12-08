@@ -95,6 +95,7 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
   readonly engine: RuleEngine;
   readonly session: GameSession;
   private readonly initialPositionValue: Position;
+  private startPositionValue: Position;
   private resultValue: GameResult = { type: 'none' };
 
   constructor(options: CoreGameAdapterOptions = {}) {
@@ -106,6 +107,7 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
         now: options.now ?? (() => Date.now()),
       });
     this.initialPositionValue = this.engine.initial();
+    this.startPositionValue = clonePosition(this.initialPositionValue);
     this.start(DEFAULT_START);
   }
 
@@ -123,6 +125,10 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
 
   start(config: CoreStartConfig = DEFAULT_START): void {
     this.session.start(config);
+    // SaveGame intentionally has no starting Position. Keep that start frame
+    // internally so undo/result recomputation can still use the one canonical
+    // GameSession/RuleEngine pair without fabricating a field in the contract.
+    this.startPositionValue = clonePosition(this.session.snapshot().position);
     this.resultValue = { type: 'none' };
   }
 
@@ -215,7 +221,7 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
 
   private recomputeResult(): void {
     const snapshot = this.session.snapshot();
-    let replay = this.engine.initial();
+    let replay = clonePosition(this.startPositionValue);
     const history = [replay.fen];
     for (const move of snapshot.moves) {
       replay = this.engine.apply(replay, move);

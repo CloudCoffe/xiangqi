@@ -73,6 +73,8 @@ export interface EndgameFlowDependencies {
   readonly storageKey?: string;
   readonly now?: () => number;
   readonly adapterFactory?: (catalog: EndgameCatalog) => CoreGameAdapter;
+  /** Existing shell HUD; when present, F6 reuses its canonical adapter/session. */
+  readonly hud?: GameHudModel;
 }
 
 export class EndgameCatalogInvalidError extends Error {
@@ -155,6 +157,7 @@ export class EndgameFlowModel {
   private readonly loadCatalog: EndgameCatalogLoader;
   private readonly now: () => number;
   private readonly adapterFactory: (catalog: EndgameCatalog) => CoreGameAdapter;
+  private readonly sharedHud: GameHudModel | null;
   private readonly progress: EndgameProgressStore;
   private readonly listeners = new Set<(state: EndgameFlowState) => void>();
   private catalog: EndgameCatalog | null = null;
@@ -177,6 +180,7 @@ export class EndgameFlowModel {
     this.adapterFactory =
       dependencies.adapterFactory ??
       ((catalog) => createCoreGameAdapter({ endgames: catalog, now: this.now }));
+    this.sharedHud = dependencies.hud ?? null;
     this.progress = new EndgameProgressStore(
       resolveStorage(dependencies.storage),
       dependencies.storageKey ?? ENDGAME_PROGRESS_STORAGE_KEY,
@@ -271,9 +275,10 @@ export class EndgameFlowModel {
     this.errorValue = null;
 
     try {
-      const adapter = this.adapterFactory(catalog);
-      this.hudModel = new GameHudModel(adapter, { now: this.now });
-      this.unsubscribeHud = this.hudModel.subscribe((hud) => this.onHudState(hud));
+      const hud =
+        this.sharedHud ??
+        new GameHudModel(this.adapterFactory(catalog), { now: this.now });
+      this.attachHud(hud);
     } catch (error) {
       this.phaseValue = 'load-failed';
       this.errorValue = {
@@ -455,10 +460,16 @@ export class EndgameFlowModel {
     return index < 0 ? 0 : index + 1;
   }
 
+  private attachHud(hud: GameHudModel): void {
+    this.unsubscribeHud?.();
+    this.hudModel = hud;
+    this.unsubscribeHud = hud.subscribe((state) => this.onHudState(state));
+  }
+
   private teardownHud(): void {
     this.unsubscribeHud?.();
     this.unsubscribeHud = null;
-    this.hudModel = null;
+    this.hudModel = this.sharedHud;
   }
 
   private publish(): void {

@@ -28,12 +28,36 @@ describe('F4 main menu and mode navigation', () => {
       expect(app.route).toBe('menu');
     }
 
-    const endgame = GAME_MODE_ENTRIES.find((entry) => entry.id === 'endgame');
-    const replay = GAME_MODE_ENTRIES.find((entry) => entry.id === 'replay');
-    expect(endgame?.available).toBe(false);
-    expect(endgame?.dependency).toContain('F6');
-    expect(replay?.available).toBe(false);
-    expect(replay?.dependency).toContain('F5');
+    const endgame = app.state.modes.find((entry) => entry.id === 'endgame');
+    const replay = app.state.modes.find((entry) => entry.id === 'replay');
+    expect(endgame?.available).toBe(true);
+    expect(endgame?.dependency).toBeNull();
+    expect(replay?.available).toBe(true);
+    expect(replay?.dependency).toBeNull();
+  });
+
+  it('keeps F5/F6 entries gated by current dependency state', () => {
+    const { app } = setup();
+    app.setModeCapabilities({
+      endgame: { available: false, dependency: 'catalog loading' },
+      replay: { available: false, dependency: 'record required' },
+    });
+
+    expect(app.state.modes.find((entry) => entry.id === 'endgame')).toMatchObject({
+      available: false,
+      dependency: 'catalog loading',
+    });
+    expect(app.state.modes.find((entry) => entry.id === 'replay')).toMatchObject({
+      available: false,
+      dependency: 'record required',
+    });
+  });
+
+  it('renders the persisted difficulty into the PvE entry description', () => {
+    const { app } = setup();
+    app.settings.setAiDifficulty(5);
+    const pve = app.state.modes.find((entry) => entry.id === 'pve');
+    expect(pve?.description).toContain('大师');
   });
 
   it('navigates into settings and back without changing the menu route contract', () => {

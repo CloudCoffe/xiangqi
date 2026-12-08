@@ -30,6 +30,7 @@ export interface EndgameListCallbacks {
   readonly selectLevel: (levelId: string) => void;
   readonly startSelected: () => void;
   readonly retry: () => void;
+  readonly backToMenu: () => void;
 }
 
 function ensureTransform(node: Node, width: number, height: number): UITransform {
@@ -125,6 +126,8 @@ export class EndgameListView {
   private readonly retryNode: Node;
   private readonly retryGraphics: Graphics;
   private readonly retryLabel: Label;
+  private readonly backNode: Node;
+  private readonly backGraphics: Graphics;
   private readonly cards = new Map<string, LevelCard>();
   private cardsSignature = '';
   private width = 640;
@@ -153,6 +156,11 @@ export class EndgameListView {
     this.retryGraphics = this.retryNode.addComponent(Graphics);
     this.retryLabel = createLabel(this.retryNode, 'RetryEndgameLabel', '重试加载', 19, TEXT, 200, 32);
     this.retryNode.on(Node.EventType.TOUCH_END, () => this.callbacks?.retry());
+
+    this.backNode = createNode(this.node, 'BackToMenuFromEndgames', 146, 44);
+    this.backGraphics = this.backNode.addComponent(Graphics);
+    createLabel(this.backNode, 'BackToMenuFromEndgamesLabel', '返回主菜单', 17, TEXT, 134, 30);
+    this.backNode.on(Node.EventType.TOUCH_END, () => this.callbacks?.backToMenu());
 
     this.resize(640, 1136);
   }
@@ -221,6 +229,11 @@ export class EndgameListView {
     this.cardsRoot.setPosition(0, 20, 0);
     this.startNode.setPosition(0, bottom + 52, 0);
     this.retryNode.setPosition(0, bottom + 52, 0);
+    this.backNode.setPosition(-this.width / 2 + 82, top - 44, 0);
+    this.backGraphics.clear();
+    this.backGraphics.fillColor = BUTTON;
+    this.backGraphics.roundRect(-73, -22, 146, 44, 14);
+    this.backGraphics.fill();
     this.layoutCards();
   }
 

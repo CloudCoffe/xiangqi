@@ -1,9 +1,10 @@
 /**
- * Runtime-built M1/M2 app shell.
+ * Runtime-built M1/M2 application shell.
  *
- * Boot.scene owns only Canvas/Camera. F4 constructs the main menu, settings,
- * dependency gates and the F2/F3 game screen here. Every game action still
- * flows through GameHudModel -> CoreGameAdapter -> GameSession/RuleEngine.
+ * Boot.scene owns only Canvas/Camera. This is the one router for the F4 menu,
+ * PvE, F6 endgame and F5 replay. Every live move and recording reconstruction
+ * flows through the same GameHudModel -> CoreGameAdapter -> GameSession/RuleEngine
+ * authority. Replay is a read-only projection and never mutates the live session.
  */
 import {
   Color,
@@ -16,13 +17,20 @@ import {
   view,
 } from 'cc';
 import type { Move, SaveGame } from '../core/types';
+import { defaultEndgameCatalog } from '../data/endgames';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import { AI_DIFFICULTY_LABELS, type KeyValueStorage } from './shell/AppSettingsModel';
 import type { CoreGameAdapter } from './shell/CoreGameAdapter';
 import { createCoreGameAdapter } from './shell/CoreGameAdapter';
-import { FrontendAppModel, type FrontendAppState } from './shell/FrontendAppModel';
-import type { GameHudModel } from './shell/GameHudModel';
+import { EndgameFlowModel, type EndgameFlowState } from './shell/EndgameFlowModel';
+import { EndgameListView } from './shell/EndgameListView';
+import { EndgameResultView } from './shell/EndgameResultView';
+import {
+  FrontendAppModel,
+  type FrontendAppState,
+  type GameModeId,
+} from './shell/FrontendAppModel';
 import { GameHudView } from './shell/GameHudView';
 import { MainMenuView } from './shell/MainMenuView';
 import { ModeGateView } from './shell/ModeGateView';
@@ -85,9 +93,10 @@ function createLabel(
 export class GameShell {
   readonly root: Node;
   readonly board: BoardView;
-  readonly hud: GameHudModel;
+  readonly hud: GameHudModelLike;
   readonly app: FrontendAppModel;
   readonly adapter: CoreGameAdapter;
+  readonly flow: EndgameFlowModel;
   private readonly background: Graphics;
   private readonly gameScreen: Node;
   private readonly panel: Graphics;
@@ -100,21 +109,27 @@ export class GameShell {
   private readonly menuView: MainMenuView;
   private readonly settingsView: SettingsView;
   private readonly gateView: ModeGateView;
+  private readonly listView: EndgameListView;
+  private readonly resultView: EndgameResultView;
   private readonly replayView: ReplayView;
   private replayModel: ReplayTimelineModel | null = null;
   private replayUnsubscribe: (() => void) | null = null;
   private replayModeValue = false;
   private unsubscribeHud: (() => void) | null = null;
+  private unsubscribeApp: (() => void) | null = null;
+  private unsubscribeSettings: (() => void) | null = null;
+  private unsubscribeFlow: (() => void) | null = null;
   private viewportWidth = 640;
   private viewportHeight = 1136;
   private renderedFen = '';
 
   constructor(
     canvas: Node,
-    adapter: CoreGameAdapter = createCoreGameAdapter(),
+    adapter?: CoreGameAdapter,
     storage: KeyValueStorage = createRuntimeStorage(),
   ) {
-    this.adapter = adapter;
+    const endgameCatalog = defaultEndgameCatalog();
+    this.adapter = adapter ?? createCoreGameAdapter({ endgames: endgameCatalog });
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'XiangqiAppShell', 640, 1136);
@@ -122,12 +137,24 @@ export class GameShell {
     const backgroundNode = createNode(this.root, 'Background', 640, 1136);
     this.background = backgroundNode.addComponent(Graphics);
 
-    this.app = new FrontendAppModel(adapter, { storage });
+    this.app = new FrontendAppModel(this.adapter, {
+      storage,
+      capabilities: {
+        endgame: { available: false, dependency: '正在加载 B10 残局目录' },
+        replay: { available: false, dependency: '完成一局人机对战后可回放' },
+      },
+    });
     this.hud = this.app.hud;
+    this.flow = new EndgameFlowModel({
+      loadCatalog: async () => endgameCatalog,
+      storage,
+      hud: this.hud,
+      adapterFactory: () => this.adapter,
+    });
 
     this.gameScreen = createNode(this.root, 'PveGameScreen', 640, 1136);
-    this.title = createLabel(this.gameScreen, 'Title', '象棋 · 单机对局', 34, TEXT, 300, 52);
-    this.subtitle = createLabel(this.gameScreen, 'Subtitle', 'M1 · 人机', 17, MUTED, 300, 26);
+    this.title = createLabel(this.gameScreen, 'Title', '象棋 · 单机对局', 34, TEXT, 430, 52);
+    this.subtitle = createLabel(this.gameScreen, 'Subtitle', 'M1 · 人机闭环', 17, MUTED, 430, 26);
 
     this.panelNode = createNode(this.gameScreen, 'BoardPanel', 620, 700);
     this.panel = this.panelNode.addComponent(Graphics);
@@ -139,25 +166,17 @@ export class GameShell {
     flipBackground.fill();
     createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 17, TEXT, 106, 32);
 
-<<<<<<< HEAD
     this.gameBackNode = createNode(this.gameScreen, 'BackToMenuButton', 128, 44);
     const backBackground = this.gameBackNode.addComponent(Graphics);
     backBackground.fillColor = BUTTON;
     backBackground.roundRect(-64, -22, 128, 44, 14);
     backBackground.fill();
-    createLabel(this.gameBackNode, 'BackLabel', '返回主菜单', 16, TEXT, 118, 32);
+    createLabel(this.gameBackNode, 'BackLabel', '返回', 16, TEXT, 118, 32);
 
-=======
-    this.hud = existingHud ?? new GameHudModel(adapter);
-    if (this.hud.adapter !== adapter) {
-      throw new Error('GameShell HUD and adapter must share one canonical authority');
-    }
->>>>>>> a782651f7734d7cc8bfab0aa9033389ba28f701f
     this.board = new BoardView(this.viewportWidth, this.viewportHeight, this.hud, {
       flipped: this.app.settings.state.boardFlipped,
       onSelectionChanged: (_selection: SelectionState) => {
-        // Selection is rendered by BoardView's overlay; the HUD remains the
-        // single authority for turn, history and settlement state.
+        // BoardView renders selection; the HUD/session remains the sole authority.
       },
       onMoveCommitted: (move: Move) => this.hud.playMove(move),
     });
@@ -167,24 +186,23 @@ export class GameShell {
       this.board.setFlipped(!this.board.flipped);
       this.app.settings.setBoardFlipped(this.board.flipped);
     });
-    this.gameBackNode.on(Node.EventType.TOUCH_END, () => {
-      this.app.backToMenu();
-    });
+    this.gameBackNode.on(Node.EventType.TOUCH_END, () => this.handleBack());
 
-    this.hudView = new GameHudView(this.gameScreen, this.hud, () => this.app.backToMenu());
+    this.hudView = new GameHudView(this.gameScreen, this.hud, () => this.handleBack());
     this.unsubscribeHud = this.hud.subscribe((state) => {
-      if (state.position.fen !== this.renderedFen) {
+      if (!this.replayModeValue && state.position.fen !== this.renderedFen) {
         this.board.setPosition(state.position);
         this.renderedFen = state.position.fen;
       }
       this.hudView.render(state);
+      this.refreshModeCapabilities();
     });
     this.renderedFen = this.hud.state.position.fen;
     this.hudView.render(this.hud.state);
 
     this.menuView = new MainMenuView(
       this.root,
-      (mode) => this.app.enterMode(mode),
+      (mode) => this.selectMode(mode),
       () => this.app.openSettings(),
     );
     this.settingsView = new SettingsView(this.root, {
@@ -197,18 +215,27 @@ export class GameShell {
       onCancelClear: () => this.app.settings.cancelClearData(),
     });
     this.gateView = new ModeGateView(this.root, () => this.app.backToMenu());
-    this.replayView = new ReplayView(this.root, (command) => {
-      this.replayModel?.execute(command);
-    });
+    this.listView = new EndgameListView(this.root);
+    this.resultView = new EndgameResultView(this.root);
+    this.replayView = new ReplayView(
+      this.root,
+      (command) => this.replayModel?.execute(command),
+      () => this.closeReplay(),
+    );
 
-    this.app.subscribe((state) => this.renderApp(state));
-    this.app.settings.subscribe((settings) => {
-      this.applyBoardSettings(settings.boardFlipped);
-      this.menuView.render(settings);
-      this.settingsView.render(settings);
-      this.updateGameSubtitle(settings.aiDifficulty);
+    this.unsubscribeApp = this.app.subscribe((state) => this.renderApp(state));
+    this.unsubscribeSettings = this.app.settings.subscribe(() => {
+      const state = this.app.state;
+      this.applyBoardSettings(state.settings.boardFlipped);
+      this.menuView.render(state.modes, state.settings);
+      this.settingsView.render(state.settings);
+      this.updateGameSubtitle(state.settings.aiDifficulty);
     });
+    this.unsubscribeFlow = this.flow.subscribe((state) => this.renderEndgame(state));
+
+    this.renderEndgame(this.flow.state);
     this.renderApp(this.app.state);
+    void this.loadEndgames();
   }
 
   get replayMode(): boolean {
@@ -216,16 +243,26 @@ export class GameShell {
   }
 
   /**
-   * F5 seam: load a recorded SaveGame through CoreGameAdapter -> Replay.
-   * Replay rendering never mutates the live GameSession.
+   * F5 seam. PvE recordings start from the canonical initial Position and use
+   * the frozen Replay contract. Endgame recordings are refused because SaveGame
+   * has no starting Position field.
    */
-  openReplay(record: SaveGame): ReplayTimelineState {
+  openReplay(record: SaveGame): ReplayTimelineState | null {
+    if (record.mode === 'endgame') {
+      this.flow.openReplay(record, () => undefined);
+      return null;
+    }
     const model = new ReplayTimelineModel(record, this.adapter);
     this.replayUnsubscribe?.();
     this.replayModel = model;
     this.replayModeValue = true;
+    this.app.enterMode('replay');
     this.hudView.node.active = false;
     this.replayView.node.active = true;
+    this.gateView.node.active = false;
+    this.listView.node.active = false;
+    this.resultView.node.active = false;
+    this.gameScreen.active = true;
     this.board.setInteractionEnabled(false);
     this.title.string = '象棋 · 棋谱回放';
     this.subtitle.string = 'F5 · 逐步复盘';
@@ -234,6 +271,7 @@ export class GameShell {
       this.replayView.render(state);
       this.board.setDisplayPosition(state.position);
       this.renderedFen = state.position.fen;
+      this.subtitle.string = `F5 · 第 ${state.step} / ${state.total} 步`;
     };
     this.replayUnsubscribe = model.subscribe(render);
     render(model.state);
@@ -252,15 +290,19 @@ export class GameShell {
     this.replayView.node.active = false;
     this.hudView.node.active = true;
     this.board.setInteractionEnabled(true);
-    this.title.string = '象棋 · 单机对局';
-    this.subtitle.string = 'M1 · 人机闭环';
     this.renderedFen = this.hud.state.position.fen;
+    this.board.setPosition(this.hud.state.position);
     this.hudView.render(this.hud.state);
+    this.app.backToMenu();
   }
 
-  /** F2/F3 seam: every move advances the canonical HUD/session exactly once. */
+  /** F2/F3 seam: every live move advances the canonical HUD/session once. */
   playMove(move: Move): boolean {
-    if (this.app.route !== 'pve' || this.replayModeValue) {
+    const canPlay =
+      !this.replayModeValue &&
+      (this.app.route === 'pve' ||
+        (this.app.route === 'endgame' && this.flow.state.phase === 'playing'));
+    if (!canPlay) {
       return false;
     }
     const result = this.hud.playMove(move);
@@ -271,14 +313,22 @@ export class GameShell {
   }
 
   tick(): void {
-    if (this.app.route === 'pve' && !this.replayModeValue) {
+    const live =
+      !this.replayModeValue &&
+      (this.app.route === 'pve' ||
+        (this.app.route === 'endgame' && this.flow.state.phase === 'playing'));
+    if (live) {
       this.hud.tick();
     }
   }
 
   dispose(): void {
     this.unsubscribeHud?.();
-    this.unsubscribeHud = null;
+    this.unsubscribeApp?.();
+    this.unsubscribeSettings?.();
+    this.unsubscribeFlow?.();
+    this.replayUnsubscribe?.();
+    this.flow.dispose();
     this.root.destroy();
   }
 
@@ -328,27 +378,152 @@ export class GameShell {
     this.gameBackNode.setPosition(-this.viewportWidth / 2 + 82, top - 38, 0);
     this.flipNode.setPosition(this.viewportWidth / 2 - 72, top - 38, 0);
     this.hudView.resize(this.viewportWidth, this.viewportHeight);
-
     this.menuView.resize(this.viewportWidth, this.viewportHeight);
     this.settingsView.resize(this.viewportWidth, this.viewportHeight);
     this.gateView.resize(this.viewportWidth, this.viewportHeight);
+    this.listView.resize(this.viewportWidth, this.viewportHeight);
+    this.resultView.resize(this.viewportWidth, this.viewportHeight);
     this.replayView.resize(this.viewportWidth, this.viewportHeight);
   }
 
+  private async loadEndgames(): Promise<void> {
+    await this.flow.load();
+    this.refreshModeCapabilities();
+  }
+
+  private selectMode(mode: GameModeId): void {
+    if (mode === 'pve') {
+      this.app.enterMode('pve');
+      return;
+    }
+    if (mode === 'endgame') {
+      this.app.enterMode('endgame');
+      return;
+    }
+    const record = this.adapter.snapshot();
+    if (record.mode === 'pve' && record.moves.length > 0) {
+      this.openReplay(record);
+      return;
+    }
+    this.app.enterMode('replay');
+  }
+
+  private handleBack(): void {
+    if (this.replayModeValue) {
+      this.closeReplay();
+      return;
+    }
+    if (this.app.route === 'endgame') {
+      this.flow.backToList();
+      return;
+    }
+    this.app.backToMenu();
+  }
+
+  private renderEndgame(state: EndgameFlowState): void {
+    this.listView.render(state, {
+      selectLevel: (levelId) => {
+        this.flow.selectLevel(levelId);
+      },
+      startSelected: () => {
+        this.flow.startSelected();
+      },
+      retry: () => {
+        void this.flow.retry();
+      },
+      backToMenu: () => {
+        this.flow.backToList();
+        this.app.backToMenu();
+      },
+    });
+    if (
+      state.phase === 'challenge-failed' ||
+      state.phase === 'cleared' ||
+      state.phase === 'start-failed'
+    ) {
+      this.resultView.render(state, {
+        restart: () => {
+          this.flow.restartChallenge();
+        },
+        backToList: () => {
+          this.flow.backToList();
+        },
+      });
+    }
+    this.renderApp(this.app.state);
+    this.refreshModeCapabilities();
+  }
+
   private renderApp(state: FrontendAppState): void {
-    this.gameScreen.active = state.route === 'pve';
+    const endgame = this.flow.state;
+    const endgamePlaying =
+      endgame.phase === 'playing' ||
+      endgame.phase === 'challenge-failed' ||
+      endgame.phase === 'cleared' ||
+      endgame.phase === 'start-failed';
+    const showGame =
+      state.route === 'pve' ||
+      (state.route === 'endgame' && endgamePlaying) ||
+      (state.route === 'replay' && this.replayModeValue);
+
+    this.gameScreen.active = showGame;
     this.menuView.node.active = state.route === 'menu';
     this.settingsView.node.active = state.route === 'settings';
-    this.gateView.node.active = state.route === 'endgame' || state.route === 'replay';
-    if (state.route === 'endgame' || state.route === 'replay') {
-      this.gateView.show(state.route);
+    this.listView.node.active = state.route === 'endgame' && !endgamePlaying;
+    this.resultView.node.active =
+      state.route === 'endgame' &&
+      (endgame.phase === 'challenge-failed' ||
+        endgame.phase === 'cleared' ||
+        endgame.phase === 'start-failed');
+    this.gateView.node.active = state.route === 'replay' && !this.replayModeValue;
+    this.replayView.node.active = state.route === 'replay' && this.replayModeValue;
+    this.hudView.node.active = showGame && !this.replayModeValue;
+
+    const boardInteractive =
+      !this.replayModeValue &&
+      (state.route === 'pve' || (state.route === 'endgame' && endgame.phase === 'playing'));
+    this.board.setInteractionEnabled(boardInteractive);
+
+    if (state.route === 'menu') {
+      this.menuView.render(state.modes, state.settings);
+    } else if (state.route === 'settings') {
+      this.settingsView.render(state.settings);
+    } else if (state.route === 'pve') {
+      this.title.string = '象棋 · 单机对局';
+      this.updateGameSubtitle(state.settings.aiDifficulty);
+    } else if (state.route === 'endgame') {
+      this.title.string = '象棋 · 残局闯关';
+      this.subtitle.string = endgame.activeLevel?.title ?? 'B10 · 残局目录';
+    } else if (!this.replayModeValue) {
+      const replayCapability = state.modes.find((entry) => entry.id === 'replay');
+      this.gateView.showUnavailable(
+        '暂无可用棋谱',
+        '完成一局人机对战后，可从当前对局快照进入 F5 逐步回放。',
+        replayCapability?.dependency ?? '完成一局人机对战后可回放',
+      );
     }
 
     this.applyBoardSettings(state.settings.boardFlipped);
-    this.updateGameSubtitle(state.settings.aiDifficulty);
-    this.menuView.render(state.settings);
-    this.settingsView.render(state.settings);
     this.resize();
+  }
+
+  private refreshModeCapabilities(): void {
+    const endgame = this.flow.state;
+    const endgameReady = endgame.phase !== 'loading' && endgame.phase !== 'invalid' && endgame.phase !== 'load-failed';
+    const endgameDependency =
+      endgame.error?.message ??
+      (endgame.phase === 'loading' ? '正在加载 B10 残局目录' : 'B10 残局目录不可用');
+    const record = this.adapter.snapshot();
+    const replayAvailable = record.mode === 'pve' && record.moves.length > 0;
+    const replayDependency =
+      record.mode === 'endgame'
+        ? endgame.replay.reason
+        : '完成一局人机对战后可回放';
+
+    this.app.setModeCapabilities({
+      endgame: { available: endgameReady, dependency: endgameReady ? null : endgameDependency },
+      replay: { available: replayAvailable, dependency: replayAvailable ? null : replayDependency },
+    });
   }
 
   private applyBoardSettings(boardFlipped: boolean): void {
@@ -361,3 +536,6 @@ export class GameShell {
     this.subtitle.string = `人机 · ${AI_DIFFICULTY_LABELS[difficulty]}难度`;
   }
 }
+
+/** Structural type keeps GameShell decoupled from concrete HUD construction. */
+type GameHudModelLike = FrontendAppModel['hud'];

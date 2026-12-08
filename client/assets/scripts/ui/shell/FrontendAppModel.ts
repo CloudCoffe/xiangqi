@@ -1,6 +1,7 @@
 /** Pure F4 route/menu controller over the canonical F3 HUD/session adapter. */
 import type { CoreGameAdapter } from './CoreGameAdapter';
 import {
+  AI_DIFFICULTY_LABELS,
   AppSettingsModel,
   type AppSettingsState,
   type KeyValueStorage,
@@ -18,7 +19,7 @@ export interface GameModeEntry {
   readonly dependency: string | null;
 }
 
-/** The three F4 entries. Locked entries still navigate to an explicit gate view. */
+/** The three F4 entries after M2 integration. Runtime capabilities may lock them. */
 export const GAME_MODE_ENTRIES: readonly GameModeEntry[] = Object.freeze([
   {
     id: 'pve',
@@ -51,15 +52,32 @@ export function getGameModeEntry(id: GameModeId): GameModeEntry {
   return entry;
 }
 
+export interface ModeCapability {
+  readonly available: boolean;
+  readonly dependency: string | null;
+}
+
+export interface FrontendModeCapabilities {
+  readonly endgame: ModeCapability;
+  readonly replay: ModeCapability;
+}
+
 export interface FrontendAppOptions {
   readonly storage: KeyValueStorage;
   readonly now?: () => number;
+  readonly capabilities?: Partial<FrontendModeCapabilities>;
 }
 
 export interface FrontendAppState {
   readonly route: AppRoute;
   readonly settings: AppSettingsState;
+  readonly modes: readonly GameModeEntry[];
 }
+
+const DEFAULT_CAPABILITIES: FrontendModeCapabilities = Object.freeze({
+  endgame: Object.freeze({ available: true, dependency: null }),
+  replay: Object.freeze({ available: true, dependency: null }),
+});
 
 /**
  * Owns route selection and the canonical game HUD. Entering PvE starts a fresh
@@ -69,9 +87,14 @@ export class FrontendAppModel {
   readonly settings: AppSettingsModel;
   readonly hud: GameHudModel;
   private routeValue: AppRoute = 'menu';
+  private capabilities: FrontendModeCapabilities;
   private readonly listeners = new Set<(state: FrontendAppState) => void>();
 
   constructor(adapter: CoreGameAdapter, options: FrontendAppOptions) {
+    this.capabilities = {
+      endgame: options.capabilities?.endgame ?? DEFAULT_CAPABILITIES.endgame,
+      replay: options.capabilities?.replay ?? DEFAULT_CAPABILITIES.replay,
+    };
     this.settings = new AppSettingsModel(options.storage);
     this.hud = new GameHudModel(
       adapter,
@@ -89,6 +112,7 @@ export class FrontendAppModel {
     return {
       route: this.routeValue,
       settings: this.settings.state,
+      modes: this.modeEntries(),
     };
   }
 
@@ -101,11 +125,45 @@ export class FrontendAppModel {
 
   /** Route to one of the three entries, starting PvE on the canonical adapter. */
   enterMode(mode: GameModeId): void {
-    const entry = getGameModeEntry(mode);
-    if (entry.available) {
+    const entry = this.modeEntries().find((candidate) => candidate.id === mode);
+    if (entry === undefined) {
+      throw new Error(`unknown game mode: ${mode}`);
+    }
+    if (entry.available && mode === 'pve') {
       this.hud.start({ mode: 'pve', level: this.settings.state.aiDifficulty });
     }
     this.setRoute(mode);
+  }
+
+  /** Update dependency gates without changing the selected route. */
+  setModeCapabilities(next: Partial<FrontendModeCapabilities>): void {
+    const endgame = next.endgame ?? this.capabilities.endgame;
+    const replay = next.replay ?? this.capabilities.replay;
+    if (
+      endgame.available === this.capabilities.endgame.available &&
+      endgame.dependency === this.capabilities.endgame.dependency &&
+      replay.available === this.capabilities.replay.available &&
+      replay.dependency === this.capabilities.replay.dependency
+    ) {
+      return;
+    }
+    this.capabilities = { endgame, replay };
+    this.publish();
+  }
+
+  private modeEntries(): GameModeEntry[] {
+    return GAME_MODE_ENTRIES.map((entry) => {
+      if (entry.id === 'endgame') {
+        return { ...entry, ...this.capabilities.endgame };
+      }
+      if (entry.id === 'replay') {
+        return { ...entry, ...this.capabilities.replay };
+      }
+      return {
+        ...entry,
+        description: `使用已保存的 ${AI_DIFFICULTY_LABELS[this.settings.state.aiDifficulty]} 难度进入单机对局`,
+      };
+    });
   }
 
   openSettings(): void {
