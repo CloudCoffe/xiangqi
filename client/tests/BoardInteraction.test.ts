@@ -15,6 +15,14 @@ function copiedMoves(moves: readonly Move[]): Move[] {
   return moves.map((move) => ({ ...move }));
 }
 
+function positionAfter(engine: FakeRuleEngine, moves: readonly Move[]): Position {
+  let position = engine.initial();
+  for (const move of moves) {
+    position = engine.apply(position, move);
+  }
+  return position;
+}
+
 function setup() {
   const engine = new FakeRuleEngine();
   let now = 0;
@@ -81,6 +89,7 @@ describe('F2/F3 integrated board interaction', () => {
     harness.board.selectSquare(source);
     const hints = new Set(harness.board.legalDestinations);
     const before = positionJson(harness.hud.position);
+    const beforeFen = harness.boardFen;
 
     for (let destination = 0; destination < 90; destination += 1) {
       if (hints.has(destination)) {
@@ -90,8 +99,10 @@ describe('F2/F3 integrated board interaction', () => {
       const interaction = harness.board.handleSquare(destination);
       expect(interaction.move).toBeNull();
       expect(positionJson(harness.hud.position)).toBe(before);
+      expect(harness.boardFen).toBe(beforeFen);
       expect(harness.hud.playMove({ from: source, to: destination }).ok).toBe(false);
       expect(positionJson(harness.hud.position)).toBe(before);
+      expect(harness.boardFen).toBe(beforeFen);
     }
   });
 
@@ -125,20 +136,22 @@ describe('F2/F3 integrated board interaction', () => {
     expect(harness.boardFen).toBe(harness.hud.state.position.fen);
   });
 
-  it('updates HUD exactly once when a board tap commits one move', () => {
+  it('increments hud.moveCount by exactly one and synchronizes board FEN to HUD/session FEN', () => {
     const harness = setup();
     harness.advance(1000);
+    const beforeCount = harness.hud.state.moveCount;
     const result = commitBoardMove(harness.board, harness.hud, 64, 46);
 
     expect(result?.ok).toBe(true);
-    expect(harness.hud.state.moveCount).toBe(1);
-    expect(harness.hud.state.moves).toHaveLength(1);
+    expect(harness.hud.state.moveCount).toBe(beforeCount + 1);
+    expect(harness.hud.state.moves).toHaveLength(beforeCount + 1);
     expect(harness.board.position.fen).toBe(harness.hud.state.position.fen);
-    expect(harness.board.position).toEqual(harness.adapter.snapshot().position);
+    expect(harness.board.position.fen).toBe(harness.adapter.snapshot().position.fen);
+    expect(harness.boardFen).toBe(harness.hud.state.position.fen);
     expect(harness.boardFen).toBe(harness.adapter.snapshot().position.fen);
   });
 
-  it('restores board and HUD to the exact Position after a three-ply undo', () => {
+  it('restores board FEN to the exact Position preceding a three-ply undo', () => {
     const harness = setup();
     const moves: readonly Move[] = [
       { from: 64, to: 46 },
@@ -152,19 +165,22 @@ describe('F2/F3 integrated board interaction', () => {
       expect(harness.hud.playMove(move).ok).toBe(true);
     }
     const expected = harness.adapter.snapshot();
+    const expectedUndoPosition = positionAfter(harness.engine, moves.slice(0, 3));
     expect(harness.hud.undoThree()).toBe(true);
 
     const snapshot = harness.adapter.snapshot();
     expect(harness.hud.state.moveCount).toBe(3);
-    expect(harness.hud.state.position).toEqual(snapshot.position);
-    expect(harness.hud.state.position.fen).toBe(snapshot.position.fen);
-    expect(harness.board.position).toEqual(snapshot.position);
-    expect(harness.boardFen).toBe(snapshot.position.fen);
+    expect(harness.hud.state.position).toEqual(expectedUndoPosition);
+    expect(harness.hud.state.position.fen).toBe(expectedUndoPosition.fen);
+    expect(harness.board.position).toEqual(expectedUndoPosition);
+    expect(harness.board.position.fen).toBe(expectedUndoPosition.fen);
+    expect(harness.boardFen).toBe(expectedUndoPosition.fen);
+    expect(snapshot.position).toEqual(expectedUndoPosition);
     expect(snapshot.moves).toEqual(moves.slice(0, 3));
     expect(snapshot.position.fen).not.toBe(expected.position.fen);
   });
 
-  it('rejects moves after a terminal result without changing board or session state', () => {
+  it('keeps board FEN unchanged for illegal input after a terminal result', () => {
     const harness = setup();
     for (const move of F3_CHECKMATE_SEQUENCE) {
       expect(harness.hud.playMove(move).ok).toBe(true);

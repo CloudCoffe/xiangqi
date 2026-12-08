@@ -11,6 +11,7 @@ export default tseslint.config(
       'client/library/**',
       'client/local/**',
       'client/profiles/**',
+      '.orca-tmp/**',
     ],
   },
   js.configs.recommended,
