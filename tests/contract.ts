@@ -35,7 +35,11 @@ import type {
 type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 type Expect<T extends true> = T;
 
+// {} is intentional here: it matches every non-nullish value, which is the
+// standard conditional-type test for an optional property.
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- preserve optional-key semantics
 type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- preserve optional-key semantics
 type OptionalKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[keyof T];
 
 // ---- xq-core: primitive aliases ----

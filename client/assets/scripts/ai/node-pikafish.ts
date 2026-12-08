@@ -255,5 +255,3 @@ export function createNodePikafishTransport(resources: PikafishResources): UciTr
     env: resources.env,
   });
 }
-
-
