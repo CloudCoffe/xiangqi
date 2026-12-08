@@ -13,6 +13,7 @@ import {
   view,
 } from 'cc';
 import type { RuleEngine } from '../core/types';
+import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 
 const UI_2D = Layers.Enum.UI_2D;
@@ -92,7 +93,7 @@ export class GameShell {
 
     this.title = createLabel(this.root, 'Title', '象棋 · 单机对局', 42, TEXT, 560, 64);
     this.subtitle = createLabel(this.root, 'Subtitle', 'M1 · 人机闭环', 18, MUTED, 420, 30);
-    this.status = createLabel(this.root, 'Status', '红方先行', 20, GOLD, 560, 34);
+    this.status = createLabel(this.root, 'Status', '请选择红方棋子', 20, GOLD, 560, 34);
 
     this.panelNode = createNode(this.root, 'BoardPanel', 620, 700);
     this.panel = this.panelNode.addComponent(Graphics);
@@ -100,7 +101,7 @@ export class GameShell {
     this.footer = createLabel(
       this.root,
       'Footer',
-      '9 路 × 10 行 · 九宫 · 楚河汉界 · 自适应缩放',
+      '点选棋子 · 再次点选取消 · 绿点为合法落点',
       17,
       MUTED,
       580,
@@ -114,10 +115,32 @@ export class GameShell {
     flipBackground.fill();
     createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 18, TEXT, 106, 34);
 
+    const boardOptions = {
+      onSelectionChanged: (selection: SelectionState) => {
+        if (selection.selectedSquare === null) {
+          this.status.string = '请选择' + this.turnLabel() + '棋子';
+        } else {
+          this.status.string =
+            '已选点 ' +
+            String(selection.selectedSquare) +
+            ' · 合法落点 ' +
+            String(selection.legalMoves.length);
+        }
+      },
+      onMoveCommitted: () => {
+        this.status.string = '走子完成 · 轮到' + this.turnLabel();
+      },
+    };
     this.board =
       engine === undefined
-        ? new BoardView(this.viewportWidth, this.viewportHeight)
-        : new BoardView(this.viewportWidth, this.viewportHeight, engine);
+        ? new BoardView(
+            this.viewportWidth,
+            this.viewportHeight,
+            undefined,
+            undefined,
+            boardOptions,
+          )
+        : new BoardView(this.viewportWidth, this.viewportHeight, engine, undefined, boardOptions);
     this.flipNode.on(Node.EventType.TOUCH_END, () => {
       this.board.toggleFlip();
       this.status.string = this.board.flipped ? '黑方视角' : '红方视角';
@@ -172,5 +195,9 @@ export class GameShell {
     this.status.node.setPosition(0, top - 172, 0);
     this.footer.node.setPosition(0, bottom + 64, 0);
     this.flipNode.setPosition(this.viewportWidth / 2 - 76, top - 70, 0);
+  }
+
+  private turnLabel(): string {
+    return this.board.model.position.side === 0 ? '红方' : '黑方';
   }
 }

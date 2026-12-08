@@ -1,8 +1,8 @@
 /**
- * Runtime Cocos renderer for F1's 9x10 Xiangqi board.
+ * Runtime Cocos view for the F1 board and F2 board interaction.
  *
- * Boot.scene contains only the Canvas/Camera shell. Every board, palace, river,
- * piece and hit-area node is created here from the canonical core Position.
+ * Boot.scene contains only the Canvas/Camera shell. This class creates every
+ * board, piece, river, palace, hint and hit-area node at runtime.
  */
 import {
   Color,
@@ -10,13 +10,19 @@ import {
   Label,
   Layers,
   Node,
+  UIOpacity,
   UITransform,
+  Vec3,
+  tween,
+  type EventTouch,
 } from 'cc';
 import type { Piece, Position, RuleEngine } from '../../core/types';
 import { FakeRuleEngine } from '../../core/rule-engine';
 import { BoardLayout, maxHitAreaCenterError } from './BoardGeometry';
+import { BoardInteraction, type BoardMoveResult, type SelectionState } from './BoardInteraction';
 import {
   createBoardTree,
+  findBoardNodes,
   PIECE_GLYPHS,
   type BoardTreeNode,
 } from './BoardTree';
@@ -29,10 +35,22 @@ const RED = new Color(172, 37, 31, 255);
 const BLACK = new Color(34, 31, 29, 255);
 const PIECE_FACE = new Color(246, 219, 157, 255);
 const PIECE_SHADOW = new Color(70, 38, 16, 130);
+const HINT = new Color(35, 118, 71, 225);
+const CAPTURE_HINT = new Color(184, 51, 39, 230);
+const SELECT = new Color(255, 196, 45, 255);
 
 interface PieceContext {
   readonly side: 0 | 1;
   readonly kind: Piece['kind'];
+}
+
+function isEventTouch(value: unknown): value is EventTouch {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'getUILocation' in value &&
+    typeof (value as EventTouch).getUILocation === 'function'
+  );
 }
 
 function ensureTransform(node: Node, width: number, height: number): UITransform {
@@ -50,15 +68,21 @@ function ensureTransform(node: Node, width: number, height: number): UITransform
 
 export interface BoardViewOptions {
   readonly flipped?: boolean;
+  readonly onMoveCommitted?: (result: BoardMoveResult) => void;
+  readonly onSelectionChanged?: (selection: SelectionState) => void;
 }
 
 export class BoardView {
   readonly node: Node;
+  readonly model: BoardInteraction;
   private layout: BoardLayout;
   private flippedValue: boolean;
-  private positionValue: Position;
-  private readonly engine: RuleEngine;
+  private readonly options: BoardViewOptions;
+  private piecesLayer: Node | null = null;
+  private overlay: Graphics | null = null;
+  private readonly pieceNodes = new Map<number, Node>();
   private hitAreaCountValue = 0;
+  private animating = false;
 
   constructor(
     viewportWidth: number,
@@ -67,23 +91,23 @@ export class BoardView {
     position?: Position,
     options: BoardViewOptions = {},
   ) {
-    this.engine = engine;
     this.layout = new BoardLayout(viewportWidth, viewportHeight);
     this.flippedValue = options.flipped ?? false;
-    const source = position ?? engine.initial();
-    this.positionValue = engine.fromFen(engine.toFen(source));
+    this.options = options;
     this.node = new Node('BoardRoot');
     this.node.layer = Layers.Enum.UI_2D;
+    this.model = new BoardInteraction(engine, position);
     this.assertGeometry();
     this.rebuildAll();
+    this.node.on(Node.EventType.TOUCH_END, (event: unknown) => {
+      if (isEventTouch(event)) {
+        this.handleTouch(event);
+      }
+    });
   }
 
   get layoutValue(): BoardLayout {
     return this.layout;
-  }
-
-  get position(): Position {
-    return this.engine.fromFen(this.engine.toFen(this.positionValue));
   }
 
   get flipped(): boolean {
@@ -94,19 +118,27 @@ export class BoardView {
     return this.hitAreaCountValue;
   }
 
+  /**
+   * Runtime self-check hooks used by acceptance evidence. The test suite proves
+   * zero center error for all 90 points; these values expose the same invariant.
+   */
+  get normalHitAreaCenterError(): number {
+    return maxHitAreaCenterError(this.layout, false);
+  }
+
+  get flippedHitAreaCenterError(): number {
+    return maxHitAreaCenterError(this.layout, true);
+  }
+
   setViewport(width: number, height: number): void {
     this.layout = new BoardLayout(width, height);
     this.assertGeometry();
-    this.rebuildAll();
-  }
-
-  setPosition(position: Position): void {
-    this.positionValue = this.engine.fromFen(this.engine.toFen(position));
+    this.animating = false;
     this.rebuildAll();
   }
 
   setFlipped(flipped: boolean): void {
-    if (this.flippedValue === flipped) {
+    if (this.animating || this.flippedValue === flipped) {
       return;
     }
     this.flippedValue = flipped;
@@ -130,16 +162,32 @@ export class BoardView {
 
   private rebuildAll(): void {
     this.node.removeAllChildren();
+    this.pieceNodes.clear();
     this.hitAreaCountValue = 0;
-    const tree = createBoardTree(this.positionValue, this.layout, { flipped: this.flippedValue });
+    this.piecesLayer = null;
+    this.overlay = null;
+
+    const tree = createBoardTree(this.model.position, this.layout, { flipped: this.flippedValue });
     ensureTransform(
       this.node,
       tree.size?.width ?? this.layout.width,
       tree.size?.height ?? this.layout.height,
     );
+
     for (const child of tree.children) {
       this.materializeNode(child, this.node, null);
     }
+
+    const overlayNode = new Node('InteractionOverlay');
+    overlayNode.layer = Layers.Enum.UI_2D;
+    ensureTransform(
+      overlayNode,
+      this.layout.width + this.layout.step,
+      this.layout.height + this.layout.step,
+    );
+    this.node.addChild(overlayNode);
+    this.overlay = overlayNode.addComponent(Graphics);
+    this.redrawSelection();
   }
 
   private materializeNode(
@@ -197,6 +245,10 @@ export class BoardView {
       this.drawText(node, spec.text ?? '', this.layout.step * 0.36, BOARD_LINE);
     } else if (spec.kind === 'HitArea') {
       this.hitAreaCountValue += 1;
+    } else if (spec.kind === 'Pieces') {
+      this.piecesLayer = node;
+    } else if (spec.kind === 'Piece' && spec.pieceId !== undefined) {
+      this.pieceNodes.set(spec.pieceId, node);
     } else if (spec.kind === 'PieceArtwork' && nextPieceContext !== null) {
       this.drawPieceArtwork(node.addComponent(Graphics), nextPieceContext, this.layout.step * 0.39);
     } else if (spec.kind === 'PieceGlyph' && nextPieceContext !== null) {
@@ -256,5 +308,119 @@ export class BoardView {
     graphics.stroke();
     graphics.circle(0, 0, radius * 0.77);
     graphics.stroke();
+  }
+
+  private redrawSelection(): void {
+    if (this.overlay === null) {
+      return;
+    }
+    const graphics = this.overlay;
+    graphics.clear();
+    const selected = this.model.selectedSquare;
+    if (selected === null) {
+      return;
+    }
+
+    const selectedPoint = this.layout.pointForSquare(selected, this.flippedValue);
+    graphics.strokeColor = SELECT;
+    graphics.lineWidth = Math.max(3, this.layout.step * 0.075);
+    graphics.circle(selectedPoint.x, selectedPoint.y, this.layout.step * 0.42);
+    graphics.stroke();
+
+    for (const move of this.model.legalMoves) {
+      const point = this.layout.pointForSquare(move.to, this.flippedValue);
+      if (move.capture !== undefined) {
+        graphics.strokeColor = CAPTURE_HINT;
+        graphics.lineWidth = Math.max(3, this.layout.step * 0.065);
+        graphics.circle(point.x, point.y, this.layout.step * 0.39);
+        graphics.stroke();
+      } else {
+        graphics.fillColor = HINT;
+        graphics.circle(point.x, point.y, this.layout.step * 0.125);
+        graphics.fill();
+      }
+    }
+  }
+
+  private handleTouch(event: EventTouch): void {
+    if (this.animating) {
+      return;
+    }
+    const transform = this.node.getComponent(UITransform);
+    if (transform === null) {
+      return;
+    }
+    const location = event.getUILocation();
+    const local = transform.convertToNodeSpaceAR(new Vec3(location.x, location.y, 0));
+    const square = this.layout.nearestSquare(local, this.flippedValue);
+    if (square === null) {
+      return;
+    }
+
+    const interaction = this.model.handleSquare(square);
+    this.options.onSelectionChanged?.(interaction.selection);
+    this.redrawSelection();
+    if (interaction.move?.ok) {
+      this.options.onMoveCommitted?.(interaction.move);
+      this.animateMove(interaction.move);
+    }
+  }
+
+  private animateMove(result: BoardMoveResult): void {
+    if (!result.ok) {
+      return;
+    }
+    const movingPiece = result.before.pieces.find((piece) => piece.sq === result.move.from);
+    if (movingPiece === undefined) {
+      this.rebuildPieces();
+      return;
+    }
+    const movingNode = this.pieceNodes.get(movingPiece.id);
+    const destination = this.layout.pointForSquare(result.move.to, this.flippedValue);
+    this.animating = true;
+
+    if (result.captured !== null) {
+      const capturedNode = this.pieceNodes.get(result.captured.id);
+      if (capturedNode !== undefined) {
+        const opacity =
+          capturedNode.getComponent(UIOpacity) ?? capturedNode.addComponent(UIOpacity);
+        tween(capturedNode)
+          .to(0.14, { scale: new Vec3(0.25, 0.25, 1) })
+          .call(() => capturedNode.destroy())
+          .start();
+        tween(opacity).to(0.14, { opacity: 0 }).start();
+      }
+    }
+
+    if (movingNode === undefined) {
+      this.animating = false;
+      this.rebuildPieces();
+      return;
+    }
+
+    tween(movingNode)
+      .to(0.18, { position: new Vec3(destination.x, destination.y, 0) })
+      .call(() => {
+        this.animating = false;
+        this.rebuildPieces();
+      })
+      .start();
+  }
+
+  private rebuildPieces(): void {
+    for (const node of this.pieceNodes.values()) {
+      node.destroy();
+    }
+    this.pieceNodes.clear();
+    if (this.piecesLayer === null) {
+      this.rebuildAll();
+      return;
+    }
+
+    const tree = createBoardTree(this.model.position, this.layout, { flipped: this.flippedValue });
+    for (const spec of findBoardNodes(tree, 'Piece')) {
+      this.materializeNode(spec, this.piecesLayer, null);
+    }
+    this.redrawSelection();
   }
 }
