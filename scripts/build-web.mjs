@@ -139,5 +139,6 @@ writeBuildInfo(generator, generator === 'fallback-static'
   ? 'Static placeholder page; Cocos Creator build was not available on this machine.'
   : 'Emitting from Cocos Creator CLI build.');
 
+console.log(`[build:web] BUILD_MODE=${generator}`);
 console.log(`[build:web] OK (${generator})`);
 console.log(`[build:web] Output: ${path.relative(repoRoot, indexFile)}`);

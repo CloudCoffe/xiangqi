@@ -9,7 +9,15 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "baseUrl": "client",
+    "paths": {
+      "@app/*": ["assets/scripts/app/*"],
+      "@ui/*": ["assets/scripts/ui/*"],
+      "@core/*": ["assets/scripts/core/*"],
+      "@ai/*": ["assets/scripts/ai/*"],
+      "@data/*": ["assets/scripts/data/*"]
+    }
   },
   "include": [
     "client/assets/scripts/app/**/*.ts",
