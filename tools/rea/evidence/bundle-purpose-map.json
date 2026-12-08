@@ -1,0 +1,2425 @@
+{
+  "generator": "tools/rea/build_bundle_purpose_map.py",
+  "artifact": {
+    "apk_path": "D:\\workspace\\xiangqi\\apk\\com.tencent.qqgame.xq_404060022.apk",
+    "apk_bytes": 198465378,
+    "apk_sha256": "f1f86c38d3a34e1fe5c7c2d2f8939eb2284c873e3bcfe615e43b3d00a80682c0",
+    "inventory_summary": "tools\\rea\\evidence\\apk-inventory-summary.json",
+    "inventory_evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+  },
+  "settings": {
+    "path": "assets/src/settings.json",
+    "bytes": 16501,
+    "sha256": "72f2f79d3422d857f08355d214ff11b7373265a5802a2833fa297d08bfa8fe69",
+    "cocos_engine": "3.8.8",
+    "launch_scene": "db://assets/Login.scene",
+    "script_packages": [
+      "../chunks/bundle.js"
+    ],
+    "bundle_item_count": 68
+  },
+  "coverage": {
+    "inventory_bundle_count": 68,
+    "mapped_bundle_count": 68,
+    "coverage_percent": 100,
+    "status_counts": {
+      "inferred": 57,
+      "observed": 5,
+      "unknown": 6
+    }
+  },
+  "bundles": [
+    {
+      "bundle": "Bundle-BasePvp",
+      "entries": 259,
+      "declared_bytes": 2503346,
+      "compressed_bytes": 1547336,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "PVP battle base UI and shared resources",
+      "status": "inferred",
+      "basis": "bundle name plus battle dependencies",
+      "observed_file_extensions": {
+        ".bin": 42,
+        ".json": 142,
+        ".mp3": 12,
+        ".png": 63
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/009b2952-0d73-43c6-9f12-a7d9068d5358.json",
+        "import/01/0128175f0.json",
+        "import/01/01c67b76d.json",
+        "import/02/0219e29d-4d73-4d0f-92a6-d7bb2ed8a515.json",
+        "import/03/03a50f85-8af8-4a87-af47-eb5a74ac6c19.bin",
+        "import/04/04ac39f9-3bec-46f7-9d48-c3f395220663.bin",
+        "import/05/056fb5fea.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ActivityHigh2",
+      "entries": 256,
+      "declared_bytes": 3920300,
+      "compressed_bytes": 3527852,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "secondary high-tier activity package",
+      "status": "inferred",
+      "basis": "activity name and dependency graph",
+      "observed_file_extensions": {
+        ".atlas": 8,
+        ".bin": 6,
+        ".json": 146,
+        ".png": 96
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/008f519d-3dd6-4ec9-bc5b-42e41bfb8b84.json",
+        "import/00/008f519d-3dd6-4ec9-bc5b-42e41bfb8b84@f9941.json",
+        "import/01/0119af797.json",
+        "import/01/01cd66b7-0296-4ccd-85ab-92ee21146e2b.json",
+        "import/01/01dd2a4b4.json",
+        "import/02/022bd5f1-33f0-462a-b69b-22e9822734ae.json",
+        "import/02/0295ef026.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ActivityHigh",
+      "entries": 224,
+      "declared_bytes": 4848720,
+      "compressed_bytes": 4100543,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "high-tier activity package",
+      "status": "inferred",
+      "basis": "activity name and dependency graph",
+      "observed_file_extensions": {
+        ".atlas": 10,
+        ".bin": 3,
+        ".jpg": 1,
+        ".json": 145,
+        ".mp3": 1,
+        ".png": 64
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/01a856289.json",
+        "import/01/01bd194c6.json",
+        "import/02/02125abe8.json",
+        "import/02/02804e730.json",
+        "import/02/02a546100.json",
+        "import/02/02b39f8b7.json",
+        "import/02/02ea368cd.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-BattleBase",
+      "entries": 209,
+      "declared_bytes": 8795966,
+      "compressed_bytes": 8027478,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "shared battle screen and battle resources",
+      "status": "inferred",
+      "basis": "battle name and broad battle dependency use",
+      "observed_file_extensions": {
+        ".atlas": 5,
+        ".bin": 19,
+        ".jpg": 5,
+        ".json": 125,
+        ".mp3": 14,
+        ".png": 41
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00136197-f818-4335-ab49-52bcf812059f.bin",
+        "import/01/0120dd470.json",
+        "import/01/016493ee0.json",
+        "import/01/01d0d4c4-1008-4a18-a5e0-c72ea006af10.json",
+        "import/01/01e228db-ce79-42fc-a9ae-1cdb7d20471d.json",
+        "import/02/02a26bffd.json",
+        "import/02/02a5e966-3282-4ec1-9790-db53b066dd69.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Trip",
+      "entries": 206,
+      "declared_bytes": 2428822,
+      "compressed_bytes": 2022630,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "travel-themed event/activity content; exact flow unknown",
+      "status": "inferred",
+      "basis": "bundle name only",
+      "observed_file_extensions": {
+        ".bin": 7,
+        ".jpg": 9,
+        ".json": 106,
+        ".png": 84
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/003bcdc3-cd23-48ed-b947-b4998a01c529.json",
+        "import/00/0054dda3-c028-4b97-a977-0d65fa5a2749.json",
+        "import/01/014cedbd-d1e8-4197-aabd-d44a9c3f5cb0.json",
+        "import/01/01b2e8d1-cb13-4274-bb15-027ecfbbd987.json",
+        "import/01/01f7b57cb.json",
+        "import/02/02cf5b8f7.json",
+        "import/03/038b3f935.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-God",
+      "entries": 201,
+      "declared_bytes": 3103860,
+      "compressed_bytes": 2878671,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "God/advanced challenge mode content; exact rules unknown",
+      "status": "inferred",
+      "basis": "bundle name and battle dependencies",
+      "observed_file_extensions": {
+        ".atlas": 1,
+        ".jpg": 1,
+        ".json": 111,
+        ".mp3": 3,
+        ".png": 85
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0183bd18-2993-4f1f-afef-3cac20aaebcb.json",
+        "import/03/0310f108f.json",
+        "import/04/0410c815-ddf6-4f12-971c-ae4e1bb732db.json",
+        "import/04/04bfaf02-b397-46e7-bbf1-2274ab59eff0.json",
+        "import/05/059bf4fb1.json",
+        "import/06/0638df7ac.json",
+        "import/07/07506334-49e7-4eb5-be2a-8280adca8324.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Qualifying",
+      "entries": 172,
+      "declared_bytes": 4370701,
+      "compressed_bytes": 3706107,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "qualifying tournament flow and resources",
+      "status": "inferred",
+      "basis": "qualifying name and match dependencies",
+      "observed_file_extensions": {
+        ".jpg": 8,
+        ".json": 95,
+        ".png": 69
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/015bd075-9b91-4db0-bf94-5e88addfa9e8.json",
+        "import/01/01627626f.json",
+        "import/02/022e127c8.json",
+        "import/03/034e336c3.json",
+        "import/03/03788a23b.json",
+        "import/04/04c777b19.json",
+        "import/07/07995cbc0.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-DecoratePK",
+      "entries": 168,
+      "declared_bytes": 2746119,
+      "compressed_bytes": 2425087,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "PVP decoration/personalization content",
+      "status": "inferred",
+      "basis": "name and PVP dependencies",
+      "observed_file_extensions": {
+        ".atlas": 1,
+        ".bin": 7,
+        ".json": 86,
+        ".png": 74
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00b32341-bf04-4ada-82ec-fd7195244bcd.json",
+        "import/00/00b32341-bf04-4ada-82ec-fd7195244bcd@f9941.json",
+        "import/01/012a088e3.json",
+        "import/02/0216d675a.json",
+        "import/03/036fde87-ab7a-4be1-8af7-fb734a334151.bin",
+        "import/04/040b21a0d.json",
+        "import/04/045f1010a.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QQFive",
+      "entries": 167,
+      "declared_bytes": 9738455,
+      "compressed_bytes": 8162549,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "additional QQ game-mode package; exact rules unknown",
+      "status": "unknown",
+      "basis": "name does not establish its rules",
+      "observed_file_extensions": {
+        ".atlas": 1,
+        ".bin": 2,
+        ".jpg": 2,
+        ".json": 124,
+        ".mp3": 7,
+        ".png": 31
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/017030dd8.json",
+        "import/01/01af62279.json",
+        "import/02/0282d1dbe.json",
+        "import/02/0294fb8be.json",
+        "import/02/02f0860a-ae4a-437c-ace7-0ed3196a317c.json",
+        "import/03/032ba13f9.json",
+        "import/03/03ae415fd.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QipuAI",
+      "entries": 157,
+      "declared_bytes": 6803793,
+      "compressed_bytes": 4577523,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "game-record/AI analysis UI and resources",
+      "status": "inferred",
+      "basis": "name and battle/home dependencies",
+      "observed_file_extensions": {
+        ".bin": 16,
+        ".json": 109,
+        ".mp3": 3,
+        ".png": 29
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/015a0b2cf.json",
+        "import/01/0195fdd4b.json",
+        "import/01/01daf43a7.json",
+        "import/02/02214086f.json",
+        "import/02/023a6950-ae5a-41d0-8663-c4ca66ba1e62.json",
+        "import/03/030175284.json",
+        "import/03/036b4e827.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Home",
+      "entries": 152,
+      "declared_bytes": 3682180,
+      "compressed_bytes": 2622501,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "home screen and home navigation resources",
+      "status": "inferred",
+      "basis": "name and shared base dependencies",
+      "observed_file_extensions": {
+        ".atlas": 7,
+        ".bin": 6,
+        ".jpg": 1,
+        ".json": 101,
+        ".png": 37
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00e1c4aa-90ed-4ac8-bfc8-112c18d6d4b9.json",
+        "import/03/032739c26.json",
+        "import/03/03beb45da.json",
+        "import/05/05194eb8c.json",
+        "import/05/057a8a4ea.json",
+        "import/05/05887c95e.json",
+        "import/05/05d093b7-4437-4349-88f5-eacb73e4678a.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QMZL",
+      "entries": 140,
+      "declared_bytes": 1618254,
+      "compressed_bytes": 1463653,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "mode-specific package; expansion of QMZL is unconfirmed",
+      "status": "unknown",
+      "basis": "name is opaque and contents are serialized assets",
+      "observed_file_extensions": {
+        ".bin": 1,
+        ".jpg": 1,
+        ".json": 75,
+        ".png": 63
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/02a9a79a-15e9-413f-ad65-86dbfedaa676.json",
+        "import/02/02d84b82b.json",
+        "import/03/032a907e-7ce2-4373-8923-7e815122823b.json",
+        "import/03/03788a23b.json",
+        "import/03/0397a6c85.json",
+        "import/04/046bf3bf8.json",
+        "import/06/06d4dbd55.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-FaCai",
+      "entries": 126,
+      "declared_bytes": 11025444,
+      "compressed_bytes": 9467377,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "FaCai activity/minigame flow",
+      "status": "inferred",
+      "basis": "FaCai name and activity dependencies",
+      "observed_file_extensions": {
+        ".atlas": 17,
+        ".bin": 2,
+        ".jpg": 2,
+        ".json": 74,
+        ".mp3": 10,
+        ".png": 21
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0190f46d-d8c7-43d8-afa2-2fc72aa69dc9.json",
+        "import/02/0258ce2ec.json",
+        "import/03/03ec39554.json",
+        "import/04/042f13673.json",
+        "import/06/062e332e-b05c-4c3d-8672-e1d2fd4becec.json",
+        "import/06/0678b89d1.json",
+        "import/07/07a18ab8d.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-GetReward",
+      "entries": 125,
+      "declared_bytes": 5096923,
+      "compressed_bytes": 4575482,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "reward claim flow",
+      "status": "inferred",
+      "basis": "name and shared dependency use",
+      "observed_file_extensions": {
+        ".atlas": 5,
+        ".bin": 13,
+        ".jpg": 1,
+        ".json": 71,
+        ".mp3": 1,
+        ".png": 34
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/01a780270.json",
+        "import/01/01ee36eb-5d23-4630-beba-3a21c89e5060.bin",
+        "import/02/02674d40c.json",
+        "import/04/045a52aef.json",
+        "import/04/04d53c32b.json",
+        "import/05/054e8c770.json",
+        "import/05/05819282e.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-limitedTimeGame",
+      "entries": 97,
+      "declared_bytes": 1854613,
+      "compressed_bytes": 1547005,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "time-limited game/event mode",
+      "status": "inferred",
+      "basis": "name and home/battle dependencies",
+      "observed_file_extensions": {
+        ".jpg": 6,
+        ".json": 58,
+        ".png": 33
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/0268ee1d-f213-4107-a9b2-625494d8d438.json",
+        "import/03/03788a23b.json",
+        "import/04/04d1360f0.json",
+        "import/06/060022fd0.json",
+        "import/06/06747fcab.json",
+        "import/07/079687d2d.json",
+        "import/07/07cb89f7d.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-BattleCore",
+      "entries": 94,
+      "declared_bytes": 6621980,
+      "compressed_bytes": 5104260,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "core battle interaction and board presentation",
+      "status": "inferred",
+      "basis": "battle name and largest battle-related asset set",
+      "observed_file_extensions": {
+        ".bin": 11,
+        ".jpg": 9,
+        ".json": 60,
+        ".png": 14
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00b32341-bf04-4ada-82ec-fd7195244bcd.json",
+        "import/01/012a088e3.json",
+        "import/02/0249cbb24.json",
+        "import/02/0292638b5.json",
+        "import/03/033d18fdf.json",
+        "import/03/0345d6f60.json",
+        "import/03/036fde87-ab7a-4be1-8af7-fb734a334151.bin"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Match",
+      "entries": 94,
+      "declared_bytes": 4920594,
+      "compressed_bytes": 3528529,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "matchmaking and match flow",
+      "status": "inferred",
+      "basis": "name plus battle/home dependencies",
+      "observed_file_extensions": {
+        ".bin": 6,
+        ".jpg": 1,
+        ".json": 80,
+        ".png": 7
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0120dd470.json",
+        "import/02/021d6356-d1b5-41b2-b218-893860010f75.json",
+        "import/02/02a26bffd.json",
+        "import/02/02bd171dd.json",
+        "import/03/03318a0d0.json",
+        "import/03/03402b773.json",
+        "import/05/05a11b262.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ActivityYear",
+      "entries": 91,
+      "declared_bytes": 4034451,
+      "compressed_bytes": 3746287,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh2",
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "annual activity content",
+      "status": "inferred",
+      "basis": "activity name and dependencies",
+      "observed_file_extensions": {
+        ".atlas": 3,
+        ".jpg": 4,
+        ".json": 58,
+        ".png": 26
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/010864091.json",
+        "import/01/01df98a1c.json",
+        "import/02/0245c92d4.json",
+        "import/02/02cdd610e.json",
+        "import/03/03a998c5f.json",
+        "import/03/03bb5a299.json",
+        "import/04/0470bf60e.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Huodone",
+      "entries": 91,
+      "declared_bytes": 3324992,
+      "compressed_bytes": 3154248,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "activity/task completion center",
+      "status": "inferred",
+      "basis": "name and repeated activity dependencies",
+      "observed_file_extensions": {
+        ".json": 61,
+        ".png": 30
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/03c9e0d46.json",
+        "import/04/0449501e-ed1a-422c-adef-80d477d140d4.json",
+        "import/04/04df8959c.json",
+        "import/05/05d15913d.json",
+        "import/05/05e446afb.json",
+        "import/06/060ef62be.json",
+        "import/08/085626221.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QualifyingAnimation",
+      "entries": 68,
+      "declared_bytes": 1417169,
+      "compressed_bytes": 1151963,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "qualifying tournament animations",
+      "status": "inferred",
+      "basis": "name only; no dependencies declared",
+      "observed_file_extensions": {
+        ".atlas": 11,
+        ".json": 46,
+        ".png": 11
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/0a/0a0af900-e057-4f9b-b699-d55c31a0ee02.json",
+        "import/0a/0a0af900-e057-4f9b-b699-d55c31a0ee02@f9941.json",
+        "import/0a/0a101abd8.json",
+        "import/12/12cc81e5-55db-438a-b0bf-1627269ad31c.json",
+        "import/19/19487db8-fb9a-4992-a557-2c9f7ff809b7.json",
+        "import/19/1985c35b-2090-44bf-89f5-3466522e86b0.json",
+        "import/26/2665b6b1-4d7c-4a00-af2a-aefa6e961cf8.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ActivityMid",
+      "entries": 67,
+      "declared_bytes": 1632401,
+      "compressed_bytes": 1297502,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "mid-tier activity content",
+      "status": "inferred",
+      "basis": "activity name and dependencies",
+      "observed_file_extensions": {
+        ".bin": 1,
+        ".json": 49,
+        ".png": 17
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/02fc13dac.json",
+        "import/04/043c09700.json",
+        "import/05/058ce884-8306-41dc-9a29-e6c63c31bce1.json",
+        "import/05/05af64df0.json",
+        "import/05/05d3f4398.json",
+        "import/07/076775fca.json",
+        "import/07/07a7bad1a.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Base",
+      "entries": 61,
+      "declared_bytes": 804738,
+      "compressed_bytes": 616575,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "base UI, shared components, and common resources",
+      "status": "inferred",
+      "basis": "name and dependency fan-in",
+      "observed_file_extensions": {
+        ".atlas": 2,
+        ".jpg": 1,
+        ".json": 52,
+        ".mp4": 1,
+        ".png": 5
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00d7cdfb-c828-4c54-ae2d-fc91c656c365.json",
+        "import/01/0120dd470.json",
+        "import/02/02a0e917b.json",
+        "import/02/02a26bffd.json",
+        "import/05/0588dda8-4561-40c8-8cf2-d7488d1467f2.json",
+        "import/06/06a639300.json",
+        "import/0a/0a6acf1d7.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-HonorRoad",
+      "entries": 60,
+      "declared_bytes": 134601,
+      "compressed_bytes": 88937,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "honor progression screen",
+      "status": "inferred",
+      "basis": "name and home dependencies",
+      "observed_file_extensions": {
+        ".json": 32,
+        ".png": 28
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/018a82695.json",
+        "import/05/05d8a98c0.json",
+        "import/07/078955f1-0d83-4e11-9491-6d4675703342.json",
+        "import/0c/0cf9de313.json",
+        "import/11/11edaf1b-3940-4ac0-a82c-0df82ce9edfd.json",
+        "import/16/16241198-cb68-42df-a291-a4f348aad746.json",
+        "import/23/23cccfbf-1ddb-44a4-a074-98eb8aab8c98.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-FFQ",
+      "entries": 59,
+      "declared_bytes": 2827892,
+      "compressed_bytes": 2497585,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "FFQ game mode, likely a chess variant; exact rules unknown",
+      "status": "inferred",
+      "basis": "name and battle dependencies",
+      "observed_file_extensions": {
+        ".bin": 18,
+        ".json": 18,
+        ".mp3": 16,
+        ".png": 7
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/006d84eb-3af8-48ab-a63b-56051b3799e7.bin",
+        "import/04/04bf27db0.json",
+        "import/05/05f1fb883.json",
+        "import/05/05f8ff79-a424-48a1-a2a0-5ba662199945.json",
+        "import/07/07f4aa259.json",
+        "import/09/091cd23f0.json",
+        "import/0b/0bdf8b962.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-PVE",
+      "entries": 59,
+      "declared_bytes": 1963699,
+      "compressed_bytes": 1335927,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "player-versus-AI battle content",
+      "status": "inferred",
+      "basis": "PVE name and battle/home dependencies",
+      "observed_file_extensions": {
+        ".json": 42,
+        ".png": 17
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/03cbf0fd0.json",
+        "import/05/05d8bb61d.json",
+        "import/08/08689f16d.json",
+        "import/08/08951d088.json",
+        "import/08/08953612f.json",
+        "import/0b/0b2e14dc3.json",
+        "import/0c/0c9d90f30.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ActivityLow",
+      "entries": 53,
+      "declared_bytes": 1516814,
+      "compressed_bytes": 1285156,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "low-tier activity content",
+      "status": "inferred",
+      "basis": "activity name and dependencies",
+      "observed_file_extensions": {
+        ".atlas": 3,
+        ".bin": 8,
+        ".json": 32,
+        ".png": 10
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/00/00a2e496-8938-4789-8bdb-0ccfed0be4fa.bin",
+        "import/01/016cd2d76.json",
+        "import/02/02077b76f.json",
+        "import/02/025902959.json",
+        "import/03/03a1545b8.json",
+        "import/04/047189a38.json",
+        "import/05/057c70144.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ThemeDefault",
+      "entries": 46,
+      "declared_bytes": 2264198,
+      "compressed_bytes": 1779965,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "default visual theme",
+      "status": "inferred",
+      "basis": "name and dependency fan-in",
+      "observed_file_extensions": {
+        ".jpg": 4,
+        ".json": 31,
+        ".png": 9,
+        ".ttf": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/021cebf09.json",
+        "import/04/0462467da.json",
+        "import/05/052ff1a66.json",
+        "import/07/07078ddea.json",
+        "import/07/07f8c2e5c.json",
+        "import/0a/0aa6146e7.json",
+        "import/0b/0b4397be0.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-JZJZ",
+      "entries": 45,
+      "declared_bytes": 2623703,
+      "compressed_bytes": 2318609,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "opaque game-mode package; exact rules unknown",
+      "status": "unknown",
+      "basis": "acronym is insufficient to identify the feature",
+      "observed_file_extensions": {
+        ".atlas": 2,
+        ".bin": 5,
+        ".jpg": 3,
+        ".json": 28,
+        ".png": 7
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/0329da6ab.json",
+        "import/03/035186ff-ceb8-4f2f-92f8-1ebfa729bb7a.json",
+        "import/03/03788a23b.json",
+        "import/03/03d201e4a.json",
+        "import/09/095e15002.json",
+        "import/09/097982945.json",
+        "import/09/09a74cdd4.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Team",
+      "entries": 45,
+      "declared_bytes": 3203823,
+      "compressed_bytes": 2763869,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "team/social team flow",
+      "status": "inferred",
+      "basis": "name and shared social dependencies",
+      "observed_file_extensions": {
+        ".json": 39,
+        ".png": 6
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/011be0b76.json",
+        "import/06/069e7d72f.json",
+        "import/07/07c5167f7.json",
+        "import/09/09e2dc86f.json",
+        "import/0b/0bbf64cc4.json",
+        "import/0b/0bf033500.json",
+        "import/0c/0c1f66b78.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "jce-schemas-qqchess",
+      "entries": 43,
+      "declared_bytes": 1539952,
+      "compressed_bytes": 243759,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "QQ Chess JCE binary protocol schemas",
+      "status": "observed",
+      "basis": "bundle name and packaged schema files",
+      "observed_file_extensions": {
+        ".bin": 21,
+        ".json": 22
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/046c233c-34fb-47dc-bcfc-5fb9b3de3200.json",
+        "import/19/199daab4-f328-4543-b758-d6ca326ea6a7.json",
+        "import/20/20250ba0-62fb-4764-b66c-f50f5d86847f.json",
+        "import/23/23c8aa04-252b-4104-b078-1bbaba1a26a1.json",
+        "import/2f/2ffe036d-d356-4167-9d8c-22364bcc3b97.json",
+        "import/4a/4a98bd83-59b1-4515-a112-5be96606bf7f.json",
+        "import/58/586bbf33-2f65-4e85-8893-301a910c707b.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QiJi",
+      "entries": 41,
+      "declared_bytes": 2156372,
+      "compressed_bytes": 1688416,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "QiJi content package; exact feature unknown",
+      "status": "unknown",
+      "basis": "name does not establish the feature",
+      "observed_file_extensions": {
+        ".bin": 1,
+        ".json": 32,
+        ".png": 8
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/016493ee0.json",
+        "import/01/01f0ba34e.json",
+        "import/04/04022461d.json",
+        "import/04/04288459d.json",
+        "import/04/04f16aa74.json",
+        "import/06/06e91083f.json",
+        "import/07/0729c86a4.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-hsMatch",
+      "entries": 41,
+      "declared_bytes": 2944770,
+      "compressed_bytes": 2682679,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "matching submodule; prefix expansion is unconfirmed",
+      "status": "unknown",
+      "basis": "name is opaque and contents are serialized assets",
+      "observed_file_extensions": {
+        ".bin": 1,
+        ".jpg": 9,
+        ".json": 28,
+        ".png": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/01c4fd096.json",
+        "import/01/01dfefa9-3dbf-4840-a586-fe980dd991bb.json",
+        "import/04/0419b20e6.json",
+        "import/05/051917fd7.json",
+        "import/06/06def55a9.json",
+        "import/08/08f6d4e09.json",
+        "import/0b/0b4d995bc.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-AD",
+      "entries": 39,
+      "declared_bytes": 2162755,
+      "compressed_bytes": 1897360,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "advertising UI and ad flow",
+      "status": "inferred",
+      "basis": "AD name and shared dependencies",
+      "observed_file_extensions": {
+        ".atlas": 3,
+        ".bin": 1,
+        ".json": 29,
+        ".png": 6
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/01816f84-ea0f-4949-a6c7-7f31ac8436d3.json",
+        "import/01/01816f84-ea0f-4949-a6c7-7f31ac8436d3@f9941.json",
+        "import/03/039632028.json",
+        "import/05/053cf7bdd.json",
+        "import/08/08396379b.json",
+        "import/09/09cbae8fe.json",
+        "import/0a/0a54a1a0-e1b9-463e-b6d4-ddce6cb22135.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-DoLightChess",
+      "entries": 38,
+      "declared_bytes": 932243,
+      "compressed_bytes": 824906,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-ActivityMid",
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "lightweight chess variant/content; exact scope unknown",
+      "status": "inferred",
+      "basis": "name and battle/activity dependencies",
+      "observed_file_extensions": {
+        ".atlas": 3,
+        ".bin": 1,
+        ".jpg": 1,
+        ".json": 26,
+        ".png": 7
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/036382df7.json",
+        "import/03/0398cecdf.json",
+        "import/06/064a57360.json",
+        "import/08/08110277f.json",
+        "import/08/088f228c8.json",
+        "import/09/093ece9ef.json",
+        "import/0c/0c1f46abf.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-levelmap",
+      "entries": 38,
+      "declared_bytes": 2280337,
+      "compressed_bytes": 2214616,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "level map and endgame/stage selection",
+      "status": "inferred",
+      "basis": "levelmap name and home dependencies",
+      "observed_file_extensions": {
+        ".atlas": 2,
+        ".bin": 2,
+        ".jpg": 8,
+        ".json": 23,
+        ".png": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/026654201.json",
+        "import/02/02a862217.json",
+        "import/03/038db3bb-f3a8-4568-aaf5-9963463ebf87.json",
+        "import/03/038db3bb-f3a8-4568-aaf5-9963463ebf87@f9941.json",
+        "import/0b/0b096139a.json",
+        "import/0c/0c85c42be.json",
+        "import/0e/0e1dd7a44.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-FriendRank",
+      "entries": 36,
+      "declared_bytes": 494496,
+      "compressed_bytes": 255314,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "friend leaderboard",
+      "status": "inferred",
+      "basis": "name and home dependencies",
+      "observed_file_extensions": {
+        ".json": 24,
+        ".png": 12
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/0268ee1d-f213-4107-a9b2-625494d8d438.json",
+        "import/06/06d6e3ad4.json",
+        "import/08/0855d3fe3.json",
+        "import/09/096f346ba.json",
+        "import/0a/0a39593c5.json",
+        "import/0b/0be844823.json",
+        "import/0c/0c6359232.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-CommIcon",
+      "entries": 33,
+      "declared_bytes": 1163889,
+      "compressed_bytes": 1052748,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "shared icon atlas/resources",
+      "status": "inferred",
+      "basis": "name and dependency fan-in",
+      "observed_file_extensions": {
+        ".json": 23,
+        ".png": 10
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/02ce3eda6.json",
+        "import/03/03bc63570.json",
+        "import/04/04535f840.json",
+        "import/06/06d086cc2.json",
+        "import/07/07b85241f.json",
+        "import/08/080c8afff.json",
+        "import/09/09232578c.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-GameStore",
+      "entries": 30,
+      "declared_bytes": 968863,
+      "compressed_bytes": 527936,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityMid",
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "in-game store and purchase UI",
+      "status": "inferred",
+      "basis": "name and economy/home dependencies",
+      "observed_file_extensions": {
+        ".bin": 2,
+        ".jpg": 1,
+        ".json": 25,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/013eaf28f.json",
+        "import/01/015127630.json",
+        "import/01/01ed647c8.json",
+        "import/02/02a26bffd.json",
+        "import/02/02c535100.json",
+        "import/03/03402b773.json",
+        "import/03/0388f9bb1.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Decorate",
+      "entries": 29,
+      "declared_bytes": 398498,
+      "compressed_bytes": 168944,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault",
+        "Bundle-login"
+      ],
+      "purpose": "cosmetic decoration/customization flow",
+      "status": "inferred",
+      "basis": "name and activity/login dependencies",
+      "observed_file_extensions": {
+        ".bin": 4,
+        ".jpg": 1,
+        ".json": 21,
+        ".mp3": 2,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/01393c20b.json",
+        "import/02/020345fc7.json",
+        "import/02/0260ce387.json",
+        "import/02/02688523-e4d5-486c-8511-5b3648ade9e7.bin",
+        "import/03/03bc019e1.json",
+        "import/04/0472d3067.json",
+        "import/08/08202dece.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-TipActivity",
+      "entries": 27,
+      "declared_bytes": 418986,
+      "compressed_bytes": 347042,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "activity tip/banner overlay",
+      "status": "inferred",
+      "basis": "name and shared dependencies",
+      "observed_file_extensions": {
+        ".json": 16,
+        ".png": 11
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/017f8aefe.json",
+        "import/0a/0a7001d32.json",
+        "import/0f/0fcc50a4c.json",
+        "import/21/21090b97-55b1-4987-bdfb-d5e7c6c742d0.json",
+        "import/26/26cc9312-2684-4baf-b611-703ca67e9a32.json",
+        "import/27/276b5994-be98-46d4-8fa9-b354d3109cec.json",
+        "import/39/394f3385-c116-48c7-a5ed-ede2b2c00153.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-login",
+      "entries": 24,
+      "declared_bytes": 518037,
+      "compressed_bytes": 481559,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "login/account entry UI and resources",
+      "status": "inferred",
+      "basis": "name; no dependencies declared",
+      "observed_file_extensions": {
+        ".bin": 1,
+        ".jpg": 3,
+        ".json": 14,
+        ".png": 6
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/046e4cd5d.json",
+        "import/07/075193836.json",
+        "import/07/0766f76c-2766-414b-97eb-5aac7e4c4383.json",
+        "import/07/07e31f49e.json",
+        "import/09/09b0ca500.json",
+        "import/17/175193836.json",
+        "import/20/20835ba4-6145-4fbc-a58a-051ce700aa3e.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-guideFFQ",
+      "entries": 21,
+      "declared_bytes": 68350,
+      "compressed_bytes": 46480,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "tutorial/guide for the FFQ mode",
+      "status": "inferred",
+      "basis": "guide+FFQ name and theme dependency",
+      "observed_file_extensions": {
+        ".bin": 2,
+        ".json": 18,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/05/056cdfe8-6a26-4c3e-ad1a-eee355c3bb4a.json",
+        "import/08/08539cf37.json",
+        "import/16/167bef9f-a113-4300-a8a5-6738ef48097d.json",
+        "import/18/18539cf37.json",
+        "import/18/18539cf37@6c48a.json",
+        "import/1d/1da5eb69-6ea3-41c6-9374-a4a0cf62fd96.bin",
+        "import/2a/2a80d949-a40f-4996-81f6-96b437b6bb1c.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-QipuLive",
+      "entries": 20,
+      "declared_bytes": 724556,
+      "compressed_bytes": 469974,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BattleBase",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "live game-record viewing resources",
+      "status": "inferred",
+      "basis": "name and battle dependencies",
+      "observed_file_extensions": {
+        ".json": 19,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/016493ee0.json",
+        "import/07/072e3bab7.json",
+        "import/08/08409ffdf.json",
+        "import/0d/0d31c0d66.json",
+        "import/0d/0d3752caf.json",
+        "import/0e/0e43fc10d.json",
+        "import/13/13f43911-41f7-43f1-8693-a5c87e5718b7.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-InvitePK",
+      "entries": 19,
+      "declared_bytes": 1414200,
+      "compressed_bytes": 1333991,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "invite/friend PVP flow",
+      "status": "inferred",
+      "basis": "name and home dependencies",
+      "observed_file_extensions": {
+        ".json": 15,
+        ".png": 4
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0107c685b.json",
+        "import/03/0322639be.json",
+        "import/05/05a62eac2.json",
+        "import/0c/0cbc87b9-81b6-4ed9-8c78-7dd7386c7563.json",
+        "import/13/1322639be.json",
+        "import/17/176eb8024.json",
+        "import/18/18200f16c.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-vip",
+      "entries": 19,
+      "declared_bytes": 541602,
+      "compressed_bytes": 342863,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "VIP/member UI and benefits",
+      "status": "inferred",
+      "basis": "name and base dependencies",
+      "observed_file_extensions": {
+        ".json": 18,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0120dd470.json",
+        "import/02/02a26bffd.json",
+        "import/03/032912ba9.json",
+        "import/04/04dbbb878.json",
+        "import/07/076fc908b.json",
+        "import/0f/0f5f67cb2.json",
+        "import/0f/0fdba4701.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "resources",
+      "entries": 18,
+      "declared_bytes": 230881,
+      "compressed_bytes": 228694,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": true,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "shared preloaded resource bundle",
+      "status": "observed",
+      "basis": "settings preload=true and packaged native images/resources",
+      "observed_file_extensions": {
+        ".jpg": 3,
+        ".jsc": 1,
+        ".json": 12,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/02ef16943.json",
+        "import/05/050d6bc8-ef7d-486c-8e87-40585ac19016.json",
+        "import/05/050d6bc8-ef7d-486c-8e87-40585ac19016@f9941.json",
+        "import/14/14ef1e02-2eab-44b2-97d6-d7784d98f6e9.json",
+        "import/14/14ef1e02-2eab-44b2-97d6-d7784d98f6e9@f9941.json",
+        "import/16/169f99a1-ae52-4940-9b85-9ea8f659cf95.json",
+        "import/16/169f99a1-ae52-4940-9b85-9ea8f659cf95@f9941.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-MNXQ",
+      "entries": 17,
+      "declared_bytes": 820309,
+      "compressed_bytes": 473319,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "Mini Xiangqi mode; exact scope unknown",
+      "status": "inferred",
+      "basis": "name and battle/home dependencies",
+      "observed_file_extensions": {
+        ".json": 15,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/016493ee0.json",
+        "import/03/03788a23b.json",
+        "import/04/041e64a6c.json",
+        "import/04/044bf73a0.json",
+        "import/09/09966cf05.json",
+        "import/0a/0aaff3fa9.json",
+        "import/0d/0d3752caf.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Mail",
+      "entries": 16,
+      "declared_bytes": 2296997,
+      "compressed_bytes": 2226419,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "in-game mail UI and resources",
+      "status": "inferred",
+      "basis": "name and shared dependencies",
+      "observed_file_extensions": {
+        ".jpg": 1,
+        ".json": 12,
+        ".png": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/042a754e2.json",
+        "import/06/060f3e363.json",
+        "import/06/069e7d72f.json",
+        "import/09/09e2dc86f.json",
+        "import/09/09fbc28c4.json",
+        "import/0d/0deca409e.json",
+        "import/16/169e7d72f.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-playerInfo",
+      "entries": 16,
+      "declared_bytes": 553459,
+      "compressed_bytes": 378470,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-GetReward",
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "player profile/detail screen",
+      "status": "inferred",
+      "basis": "name and home dependencies",
+      "observed_file_extensions": {
+        ".json": 12,
+        ".png": 4
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/0110548b0.json",
+        "import/06/06c4b3ebd.json",
+        "import/0d/0d42f7c80.json",
+        "import/0e/0eeded420.json",
+        "import/0f/0fc1ba7d8.json",
+        "import/16/16aa8825-4da3-44ef-9b89-0ee58b772149.json",
+        "import/4a/4a4dacb4-7def-4d86-9a58-9c46f2da253d.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Hall",
+      "entries": 14,
+      "declared_bytes": 1338005,
+      "compressed_bytes": 1299138,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "lobby/hall navigation shell",
+      "status": "inferred",
+      "basis": "name and base/theme dependencies",
+      "observed_file_extensions": {
+        ".jpg": 1,
+        ".json": 11,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/04dc9fed3.json",
+        "import/06/063ea14f7.json",
+        "import/08/08aa5d444.json",
+        "import/0c/0c9a82da7.json",
+        "import/0e/0edf01861.json",
+        "import/16/163ea14f7.json",
+        "import/1c/1c9a82da7.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-guideJQ",
+      "entries": 14,
+      "declared_bytes": 1617401,
+      "compressed_bytes": 1602107,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "tutorial/guide for the JQ mode; expansion unconfirmed",
+      "status": "inferred",
+      "basis": "guide+mode name and home dependency",
+      "observed_file_extensions": {
+        ".json": 9,
+        ".png": 5
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/05/0595f6a62.json",
+        "import/0b/0b91629a-0b5d-4298-b05f-3b9aa1da50d6.json",
+        "import/0f/0f06f71c6.json",
+        "import/97/97221fbd-a0ee-4688-b74b-e5b97830824e.json",
+        "import/b9/b93b9a0d-b445-4657-aedb-d9d90df8fc23.json",
+        "import/bb/bbdcb863-e3e4-42fb-876c-3fdb28381d28.json",
+        "import/ce/cee142ec-c951-4845-9ee5-caa6fff4c0bf.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-FaCaiZone",
+      "entries": 13,
+      "declared_bytes": 273619,
+      "compressed_bytes": 230838,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "FaCai activity zone entry/content",
+      "status": "inferred",
+      "basis": "FaCai+Zone name and home dependencies",
+      "observed_file_extensions": {
+        ".atlas": 1,
+        ".json": 10,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/0b/0b8587f8c.json",
+        "import/0e/0e8aba799.json",
+        "import/1e/1e8aba799.json",
+        "import/1e/1e8aba799@6c48a.json",
+        "import/25/25e1d45a-e7c6-4856-9e77-60484f326d5d.json",
+        "import/51/51f41654-3d1b-4dc9-a0a1-f61494c329bc.json",
+        "import/82/82effb3e-6e71-461e-8300-7b0c7704d4af.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-ExercisePvp",
+      "entries": 12,
+      "declared_bytes": 550839,
+      "compressed_bytes": 293697,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-BasePvp",
+        "Bundle-BattleBase",
+        "Bundle-CommIcon",
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "practice PVP flow",
+      "status": "inferred",
+      "basis": "name and PVP battle dependencies",
+      "observed_file_extensions": {
+        ".bin": 3,
+        ".json": 8,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/07/07b7cb765.json",
+        "import/0a/0a05f8cea.json",
+        "import/17/17b7cb765.json",
+        "import/17/17b7cb765@6c48a.json",
+        "import/61/613dd2c0-91c4-4322-a11e-7479cdcce133.bin",
+        "import/82/8294f20c-4d3f-4e80-8198-9a0d0b32fe20.json",
+        "import/b6/b60fac57-6556-44c4-97f3-c47906c8f618.bin"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Preload",
+      "entries": 12,
+      "declared_bytes": 402628,
+      "compressed_bytes": 319226,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "preload manifest/resources",
+      "status": "inferred",
+      "basis": "name and theme dependency",
+      "observed_file_extensions": {
+        ".json": 10,
+        ".mp3": 1,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/033d45a20.json",
+        "import/07/075193836.json",
+        "import/0b/0b75df1f8.json",
+        "import/17/175193836.json",
+        "import/17/175193836@6c48a.json",
+        "import/73/73cc51c9-4498-4ec2-a3d9-facc083b19f7.json",
+        "import/8c/8ce772db-1427-4c1b-8356-bdb031300b85.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-league",
+      "entries": 12,
+      "declared_bytes": 403930,
+      "compressed_bytes": 331935,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "league competition flow",
+      "status": "inferred",
+      "basis": "name and base dependencies",
+      "observed_file_extensions": {
+        ".json": 9,
+        ".png": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/01/013cd9618.json",
+        "import/07/0778309c9.json",
+        "import/09/09fa6cf8a.json",
+        "import/0d/0d6a005b7.json",
+        "import/0f/0f4c45fa3.json",
+        "import/1f/1f4c45fa3.json",
+        "import/9e/9e1d0998-e6c8-4546-8bcc-c37375c8ac4d.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "jce-schemas-wxfive",
+      "entries": 11,
+      "declared_bytes": 181236,
+      "compressed_bytes": 33507,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "WeChat/partner five-game JCE binary protocol schemas",
+      "status": "inferred",
+      "basis": "schema bundle name and packaged files",
+      "observed_file_extensions": {
+        ".bin": 5,
+        ".json": 6
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/06/0648201a-1ddb-4f06-8c03-a6a78a412638.json",
+        "import/32/32c3fd4e-ce5f-4da2-b1e0-63e07c26af06.json",
+        "import/5c/5c90c31a-1922-41fa-aeed-0e503ce03f1f.json",
+        "import/81/81ca2889-3a01-4e45-8d91-60c238141dc4.json",
+        "import/b3/b3b824ae-25d7-4d8a-851a-5a0d0cb8322e.json",
+        "native/06/0648201a-1ddb-4f06-8c03-a6a78a412638.bin",
+        "native/32/32c3fd4e-ce5f-4da2-b1e0-63e07c26af06.bin"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-FaCaiGuide",
+      "entries": 10,
+      "declared_bytes": 207128,
+      "compressed_bytes": 194827,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "tutorial/guide for FaCai activity",
+      "status": "inferred",
+      "basis": "FaCai+guide name and activity dependencies",
+      "observed_file_extensions": {
+        ".json": 8,
+        ".png": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/0473735c5.json",
+        "import/0e/0eb0460b3.json",
+        "import/14/1473735c5.json",
+        "import/14/1473735c5@6c48a.json",
+        "import/1e/1eb0460b3.json",
+        "import/1e/1eb0460b3@6c48a.json",
+        "import/5d/5d3864a8-ab6b-41f2-9009-54a7a6886a89.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-bag",
+      "entries": 10,
+      "declared_bytes": 195176,
+      "compressed_bytes": 131797,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "inventory/backpack UI",
+      "status": "inferred",
+      "basis": "name and common icon dependencies",
+      "observed_file_extensions": {
+        ".json": 9,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/03402b773.json",
+        "import/0e/0e94bef64.json",
+        "import/13/13402b773.json",
+        "import/13/13402b773@6c48a.json",
+        "import/2a/2a638d39-625d-42dd-87e3-cff34020930a.json",
+        "import/7c/7cbe4b40-b8da-496e-a1b8-13fabb7268bd.json",
+        "import/d0/d081d924-cf98-4cb7-8ed8-79fc7ee95bd0.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-RedBagActivity",
+      "entries": 9,
+      "declared_bytes": 52773,
+      "compressed_bytes": 33899,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ActivityHigh2",
+        "Bundle-Base",
+        "Bundle-Huodone",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "red-packet/event activity flow",
+      "status": "inferred",
+      "basis": "name and activity dependencies",
+      "observed_file_extensions": {
+        ".atlas": 1,
+        ".json": 7,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/03b05d829.json",
+        "import/04/0492ea892.json",
+        "import/ac/ac239900-7d9f-459e-8d4a-231d1a2abc55.json",
+        "import/ac/ac239900-7d9f-459e-8d4a-231d1a2abc55@6c48a.json",
+        "import/ac/ac239900-7d9f-459e-8d4a-231d1a2abc55@f9941.json",
+        "import/c0/c05dff14-bb25-4fe4-b379-b65dae1fb799.json",
+        "native/ac/ac239900-7d9f-459e-8d4a-231d1a2abc55.png"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-achievement",
+      "entries": 9,
+      "declared_bytes": 1053884,
+      "compressed_bytes": 1011644,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "achievement progression UI",
+      "status": "inferred",
+      "basis": "name and theme dependency",
+      "observed_file_extensions": {
+        ".json": 8,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/03/03f9ef37e.json",
+        "import/04/0422b9763.json",
+        "import/05/05711980f.json",
+        "import/14/1422b9763.json",
+        "import/14/1422b9763@6c48a.json",
+        "import/1f/1f9ec77e-cab4-4325-8078-b65b6d9960ef.json",
+        "import/95/952051b1-b9a8-4759-a862-294ca10c5721.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-self",
+      "entries": 9,
+      "declared_bytes": 225908,
+      "compressed_bytes": 114468,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "own-profile/account screen",
+      "status": "inferred",
+      "basis": "name and base dependencies",
+      "observed_file_extensions": {
+        ".json": 8,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/08/0880a2960.json",
+        "import/0a/0ad01ff85.json",
+        "import/18/1880a2960.json",
+        "import/18/1880a2960@6c48a.json",
+        "import/a5/a54af5d0-9b12-4938-8bac-fb2a924207bf.json",
+        "import/f2/f2981973-1889-43d3-9918-743ea59006fe.json",
+        "import/f5/f593c1fa-bddc-487b-96f2-a19b6e9b1bc2.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-share",
+      "entries": 8,
+      "declared_bytes": 81445,
+      "compressed_bytes": 58589,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "share/call-to-action flow",
+      "status": "inferred",
+      "basis": "name and base dependencies",
+      "observed_file_extensions": {
+        ".json": 7,
+        ".png": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/0a/0a58356d-20ed-43a9-9992-fb237bd5ca6a.json",
+        "import/0d/0d9f54b4f.json",
+        "import/1d/1d9f54b4f.json",
+        "import/1d/1d9f54b4f@6c48a.json",
+        "import/4e/4eee69c0-2a61-48af-abde-8d626f99e9d3.json",
+        "import/5b/5bf6e37f-9598-4263-b1b1-8cbeab3e28b6.json",
+        "native/1d/1d9f54b4f.png"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "main",
+      "entries": 4,
+      "declared_bytes": 7611,
+      "compressed_bytes": 3129,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": true,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "resources"
+      ],
+      "purpose": "launch scene and main preloaded resources",
+      "status": "observed",
+      "basis": "settings preload=true and launch/main assets",
+      "observed_file_extensions": {
+        ".json": 4
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/ba/ba21476f-2866-4f81-9c4d-6e359316e448.json",
+        "import/e9/e991e784-6103-443f-9ca6-0326773d0a2d.json",
+        "import/fd/fd8ec536-a354-4a17-9c74-4f3883c378c8.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "scripts",
+      "entries": 4,
+      "declared_bytes": 3130306,
+      "compressed_bytes": 2973741,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "main script bundle and JCE schema payloads",
+      "status": "observed",
+      "basis": "packaged index.jsc plus schema binaries",
+      "observed_file_extensions": {
+        ".bin": 2,
+        ".jsc": 1,
+        ".json": 1
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "index.jsc",
+        "jce-schemas/qqchess.bin",
+        "jce-schemas/wxfive.bin"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-Health",
+      "entries": 3,
+      "declared_bytes": 28954,
+      "compressed_bytes": 11103,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Home",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "health related package; exact product purpose unknown",
+      "status": "unknown",
+      "basis": "name alone does not establish the feature",
+      "observed_file_extensions": {
+        ".json": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/0f/0fb7369d6.json",
+        "import/bb/bbdad074-a20c-42e2-a447-2819162e04cf.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "Bundle-RankList",
+      "entries": 3,
+      "declared_bytes": 128366,
+      "compressed_bytes": 54670,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [
+        "Bundle-Base",
+        "Bundle-CommIcon",
+        "Bundle-ThemeDefault"
+      ],
+      "purpose": "ranking list UI and data presentation",
+      "status": "inferred",
+      "basis": "name and common icon dependencies",
+      "observed_file_extensions": {
+        ".json": 3
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/02/02c39cf6d.json",
+        "import/08/084964b5b.json"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "internal",
+      "entries": 3,
+      "declared_bytes": 206535,
+      "compressed_bytes": 30494,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "Cocos internal runtime resources",
+      "status": "observed",
+      "basis": "bundle name and internal/index.jsc + cc.config.json",
+      "observed_file_extensions": {
+        ".jsc": 1,
+        ".json": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/04/04f923b60.json",
+        "index.jsc"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    },
+    {
+      "bundle": "multiCommon",
+      "entries": 3,
+      "declared_bytes": 23466,
+      "compressed_bytes": 8018,
+      "present_in_inventory": true,
+      "present_in_settings": true,
+      "preload": false,
+      "remote": false,
+      "has_script": false,
+      "dependencies": [],
+      "purpose": "multi-game shared common resources",
+      "status": "inferred",
+      "basis": "name and common bundle structure",
+      "observed_file_extensions": {
+        ".jsc": 1,
+        ".json": 2
+      },
+      "sample_entries": [
+        "cc.config.json",
+        "import/0d/0d8ed5db5.json",
+        "index.jsc"
+      ],
+      "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0"
+    }
+  ]
+}
