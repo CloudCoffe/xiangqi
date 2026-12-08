@@ -3,14 +3,14 @@
  *
  * The frozen interface lives in ./types.ts. This file only provides an empty,
  * deterministic implementation so the 40-step fake-data smoke path can run.
- * Real xiangqi rules land in B1-B4/B6-B7 without changing these signatures.
+ * Real xiangqi rules land in B1-B4/B6/B7 without changing these signatures.
  *
  * Fake semantics:
  * - every piece slides like a rook (any distance, blocked by pieces);
  * - isInCheck() is always false and result() is always "none";
  * - toChinese() emits a debug token, not real Chinese notation.
  */
-import type { GameResult, Move, Piece, PieceKind, Position, RuleEngine, Side } from './types.ts';
+import type { GameResult, Move, Piece, PieceKind, Position, RuleEngine, Side } from './types';
 
 const FILES = 9;
 const RANKS = 10;
@@ -18,6 +18,8 @@ const RANKS = 10;
 /** Standard starting FEN (red to move). */
 export const INITIAL_FEN =
   'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
+
+const PIECE_KINDS: ReadonlyArray<PieceKind> = ['K', 'A', 'B', 'N', 'R', 'C', 'P'];
 
 const LETTER_TO_KIND: Record<string, PieceKind> = {
   k: 'K',
@@ -62,6 +64,18 @@ export function onBoard(file: number, rank: number): boolean {
   return file >= 0 && file < FILES && rank >= 0 && rank < RANKS;
 }
 
+export function isSide(value: unknown): value is Side {
+  return value === 0 || value === 1;
+}
+
+export function isPieceKind(value: unknown): value is PieceKind {
+  return typeof value === 'string' && (PIECE_KINDS as ReadonlyArray<string>).includes(value);
+}
+
+function isSquare(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < FILES * RANKS;
+}
+
 export function clonePosition(p: Position): Position {
   return {
     pieces: p.pieces.map((piece) => ({ ...piece })),
@@ -72,30 +86,44 @@ export function clonePosition(p: Position): Position {
   };
 }
 
-function piecesFromRows(rows: string[], topRank: number): Piece[] {
+function parseIntegerField(text: string, label: string, minimum: number): number {
+  if (!/^\d+$/.test(text)) {
+    throw new Error(`invalid FEN: ${label} must be a decimal integer, got '${text}'`);
+  }
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new Error(`invalid FEN: ${label} must be an integer >= ${minimum}, got '${text}'`);
+  }
+  return value;
+}
+
+function piecesFromRows(rows: string[]): Piece[] {
   const pieces: Piece[] = [];
   let id = 0;
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-    const rank = topRank - rowIndex;
+    const rank = rowIndex;
     const row = rows[rowIndex];
     let file = 0;
-    for (const ch of row) {
-      if (ch === ' ') {
-        file += 1;
-        continue;
-      }
+    for (let index = 0; index < row.length; index += 1) {
+      const ch = row[index];
       if (ch >= '1' && ch <= '9') {
-        file += Number(ch);
-        continue;
+        file += ch.charCodeAt(0) - 48;
+      } else {
+        const kind = LETTER_TO_KIND[ch.toLowerCase()];
+        if (!kind) {
+          throw new Error(`invalid FEN piece '${ch}' on rank row '${row}'`);
+        }
+        if (file >= FILES) {
+          throw new Error(`invalid FEN rank overflow '${row}'`);
+        }
+        const side: Side = ch === ch.toUpperCase() ? 0 : 1;
+        id += 1;
+        pieces.push({ id, kind, side, sq: squareAt(file, rank) });
+        file += 1;
       }
-      const kind = LETTER_TO_KIND[ch.toLowerCase()];
-      if (!kind) {
-        throw new Error(`invalid FEN piece '${ch}' on rank row '${row}'`);
+      if (file > FILES) {
+        throw new Error(`invalid FEN rank width > ${FILES}: '${row}'`);
       }
-      const side: Side = ch === ch.toUpperCase() ? 0 : 1;
-      pieces.push({ id: id + 1, kind, side, sq: squareAt(file, rank) });
-      id += 1;
-      file += 1;
     }
     if (file !== FILES) {
       throw new Error(`invalid FEN rank width ${file}: '${row}'`);
@@ -106,15 +134,18 @@ function piecesFromRows(rows: string[], topRank: number): Piece[] {
 
 /** Parse a xiangqi FEN into a Position. Throws on malformed input. */
 export function parseFen(fen: string): Position {
+  if (typeof fen !== 'string') {
+    throw new Error('invalid FEN: expected a string');
+  }
   const fields = fen.trim().split(/\s+/);
-  if (fields.length < 2) {
-    throw new Error(`invalid FEN '${fen}': expected at least board and side`);
+  if (fields.length !== 6 || fields[0].length === 0) {
+    throw new Error(`invalid FEN '${fen}': expected exactly 6 fields`);
   }
   const rows = fields[0].split('/');
   if (rows.length !== RANKS) {
     throw new Error(`invalid FEN '${fen}': expected ${RANKS} ranks, got ${rows.length}`);
   }
-  const pieces = piecesFromRows(rows, RANKS - 1);
+  const pieces = piecesFromRows(rows);
   const turn = fields[1].toLowerCase();
   let side: Side;
   if (turn === 'w' || turn === 'r' || turn === '0') {
@@ -124,20 +155,20 @@ export function parseFen(fen: string): Position {
   } else {
     throw new Error(`invalid FEN '${fen}': unknown side '${fields[1]}'`);
   }
-  const halfmoveClock = fields.length > 4 ? Number(fields[4]) : 0;
-  const fullmove = fields.length > 5 ? Number(fields[5]) : 1;
-  if (!Number.isFinite(halfmoveClock) || halfmoveClock < 0) {
-    throw new Error(`invalid FEN '${fen}': bad halfmove clock`);
+  if (fields[2] !== '-') {
+    throw new Error(`invalid FEN '${fen}': unsupported castling field '${fields[2]}'`);
   }
-  if (!Number.isFinite(fullmove) || fullmove < 1) {
-    throw new Error(`invalid FEN '${fen}': bad fullmove number`);
+  if (fields[3] !== '-') {
+    throw new Error(`invalid FEN '${fen}': unsupported en-passant field '${fields[3]}'`);
   }
-  const ply = (Math.floor(fullmove) - 1) * 2 + (side === 1 ? 1 : 0);
+  const halfmoveClock = parseIntegerField(fields[4], 'halfmove clock', 0);
+  const fullmove = parseIntegerField(fields[5], 'fullmove number', 1);
+  const ply = (fullmove - 1) * 2 + (side === 1 ? 1 : 0);
   const position: Position = {
     pieces,
     side,
     ply,
-    halfmoveClock: Math.floor(halfmoveClock),
+    halfmoveClock,
     fen: '',
   };
   position.fen = serializeFen(position);
@@ -146,21 +177,49 @@ export function parseFen(fen: string): Position {
 
 /** Serialize a Position to standard xiangqi FEN. */
 export function serializeFen(p: Position): string {
+  if (!isSide(p.side)) {
+    throw new Error(`invalid position: side must be 0 or 1, got ${String(p.side)}`);
+  }
+  if (!Number.isSafeInteger(p.ply) || p.ply < 0) {
+    throw new Error(`invalid position: ply must be a non-negative integer, got ${String(p.ply)}`);
+  }
+  if (!Number.isSafeInteger(p.halfmoveClock) || p.halfmoveClock < 0) {
+    throw new Error(
+      `invalid position: halfmoveClock must be a non-negative integer, got ${String(p.halfmoveClock)}`,
+    );
+  }
   const grid: Array<Array<string | null>> = [];
   for (let rank = 0; rank < RANKS; rank += 1) {
     grid.push(new Array<string | null>(FILES).fill(null));
   }
+  const usedSquares = new Set<number>();
+  const usedIds = new Set<number>();
   for (const piece of p.pieces) {
-    const file = fileOf(piece.sq);
-    const rank = rankOf(piece.sq);
-    if (!onBoard(file, rank)) {
-      throw new Error(`piece ${piece.id} sits off-board at square ${piece.sq}`);
+    if (!Number.isSafeInteger(piece.id) || piece.id <= 0) {
+      throw new Error(`invalid position: piece id must be a positive integer, got ${String(piece.id)}`);
     }
+    if (usedIds.has(piece.id)) {
+      throw new Error(`invalid position: duplicate piece id ${piece.id}`);
+    }
+    usedIds.add(piece.id);
+    if (!isPieceKind(piece.kind)) {
+      throw new Error(`invalid position: piece ${piece.id} has unknown kind ${String(piece.kind)}`);
+    }
+    if (!isSide(piece.side)) {
+      throw new Error(`invalid position: piece ${piece.id} has invalid side ${String(piece.side)}`);
+    }
+    if (!isSquare(piece.sq)) {
+      throw new Error(`invalid position: piece ${piece.id} sits off-board at square ${String(piece.sq)}`);
+    }
+    if (usedSquares.has(piece.sq)) {
+      throw new Error(`invalid position: duplicate piece on square ${piece.sq}`);
+    }
+    usedSquares.add(piece.sq);
     const letter = KIND_TO_LETTER[piece.kind];
-    grid[rank][file] = piece.side === 0 ? letter : letter.toLowerCase();
+    grid[rankOf(piece.sq)][fileOf(piece.sq)] = piece.side === 0 ? letter : letter.toLowerCase();
   }
   const rows: string[] = [];
-  for (let rank = RANKS - 1; rank >= 0; rank -= 1) {
+  for (let rank = 0; rank < RANKS; rank += 1) {
     let row = '';
     let empty = 0;
     for (let file = 0; file < FILES; file += 1) {
@@ -198,6 +257,9 @@ export class FakeRuleEngine implements RuleEngine {
   }
 
   legalMoves(p: Position, from?: number): Move[] {
+    if (from !== undefined && !isSquare(from)) {
+      return [];
+    }
     const bySquare = new Map<number, Piece>();
     for (const piece of p.pieces) {
       bySquare.set(piece.sq, piece);
@@ -219,7 +281,9 @@ export class FakeRuleEngine implements RuleEngine {
           if (!occupant) {
             moves.push({ from: piece.sq, to: target });
           } else {
-            if (occupant.side !== piece.side) {
+            // Placeholder rules never capture a king: a real engine (B3)
+            // rejects moves that leave the mover in check instead.
+            if (occupant.side !== piece.side && occupant.kind !== 'K') {
               moves.push({ from: piece.sq, to: target, capture: occupant.id });
             }
             break;
@@ -233,22 +297,25 @@ export class FakeRuleEngine implements RuleEngine {
   }
 
   apply(p: Position, m: Move): Position {
-    if (!Number.isInteger(m.from) || !Number.isInteger(m.to)) {
-      throw new Error('invalid move: from/to must be integers');
+    if (typeof m !== 'object' || m === null) {
+      throw new Error('invalid move: expected an object');
     }
-    if (!onBoard(fileOf(m.from), rankOf(m.from)) || !onBoard(fileOf(m.to), rankOf(m.to))) {
-      throw new Error(`invalid move: square out of range ${m.from}->${m.to}`);
+    if (!isSquare(m.from) || !isSquare(m.to)) {
+      throw new Error(`invalid move: square out of range ${String(m.from)}->${String(m.to)}`);
+    }
+    const candidate = this.legalMoves(p, m.from).find((move) => move.to === m.to);
+    if (!candidate) {
+      throw new Error(`illegal move: ${m.from}->${m.to}`);
+    }
+    if (m.capture !== undefined && m.capture !== candidate.capture) {
+      throw new Error(
+        `illegal move: capture id ${String(m.capture)} does not match destination ${String(candidate.capture)}`,
+      );
     }
     const mover = p.pieces.find((piece) => piece.sq === m.from);
-    if (!mover) {
-      throw new Error(`invalid move: no piece at square ${m.from}`);
-    }
-    if (mover.side !== p.side) {
-      throw new Error(`invalid move: side ${p.side} cannot move side ${mover.side}`);
-    }
-    const occupant = p.pieces.find((piece) => piece.sq === m.to);
-    if (occupant && occupant.side === mover.side) {
-      throw new Error(`invalid move: destination ${m.to} holds own piece`);
+    if (!mover || mover.side !== p.side) {
+      // legalMoves already guarantees this, kept as a defensive invariant.
+      throw new Error(`illegal move: no ${p.side} piece on square ${m.from}`);
     }
     const pieces = p.pieces
       .filter((piece) => piece.sq !== m.to && piece.sq !== m.from)
@@ -257,9 +324,9 @@ export class FakeRuleEngine implements RuleEngine {
     pieces.sort((a, b) => a.id - b.id);
     const next: Position = {
       pieces,
-      side: (mover.side === 0 ? 1 : 0) as Side,
+      side: (p.side === 0 ? 1 : 0) as Side,
       ply: p.ply + 1,
-      halfmoveClock: occupant ? 0 : p.halfmoveClock + 1,
+      halfmoveClock: candidate.capture !== undefined ? 0 : p.halfmoveClock + 1,
       fen: '',
     };
     next.fen = serializeFen(next);
@@ -276,9 +343,11 @@ export class FakeRuleEngine implements RuleEngine {
     return { type: 'none' };
   }
 
-  toChinese(m: Move, _before: Position): string {
+  toChinese(m: Move, before: Position): string {
     // Placeholder for B7 real notation ("炮二平五"). Debug token only.
-    return `${squareLabel(m.from)}-${squareLabel(m.to)}`;
+    const piece = before.pieces.find((candidate) => candidate.sq === m.from);
+    const prefix = piece ? piece.kind : '?';
+    return `${prefix}${squareLabel(m.from)}-${squareLabel(m.to)}`;
   }
 
   toFen(p: Position): string {

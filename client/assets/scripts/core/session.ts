@@ -23,8 +23,8 @@ import type {
   SaveMeta,
   SaveStore,
   Side,
-} from './types.ts';
-import { clonePosition, FakeRuleEngine } from './rule-engine.ts';
+} from './types';
+import { clonePosition, FakeRuleEngine } from './rule-engine';
 
 function cloneMove(m: Move): Move {
   const copy: Move = { from: m.from, to: m.to };
@@ -250,6 +250,7 @@ export class FakeGameSession implements GameSession {
   private readonly engine: RuleEngine;
   private readonly now: () => number;
   private id: string;
+  private readonly fixedId: string | undefined;
   private createdAt: number;
   private startedAt: number;
   private mode: 'pve' | 'endgame';
@@ -264,6 +265,7 @@ export class FakeGameSession implements GameSession {
   constructor(engine: RuleEngine = new FakeRuleEngine(), options: FakeGameSessionOptions = {}) {
     this.engine = engine;
     this.now = options.now ?? (() => Date.now());
+    this.fixedId = options.id;
     const stamp = this.now();
     this.id = options.id ?? 'session-pending';
     this.createdAt = stamp;
@@ -295,7 +297,7 @@ export class FakeGameSession implements GameSession {
   start(cfg: { mode: 'pve' | 'endgame'; level?: number; endgameId?: string }): void {
     const stamp = this.now();
     sessionCounter += 1;
-    this.id = `session-${stamp.toString(36)}-${sessionCounter.toString(36)}`;
+    this.id = this.fixedId ?? `session-${stamp.toString(36)}-${sessionCounter.toString(36)}`;
     this.createdAt = stamp;
     this.startedAt = stamp;
     this.mode = cfg.mode;
@@ -310,19 +312,30 @@ export class FakeGameSession implements GameSession {
 
   /** Validate and play one move; illegal moves leave the session untouched. */
   play(m: Move): { ok: boolean; result: GameResult; fen: string } {
-    const legal = this.engine.legalMoves(this.position, m.from);
-    const accepted = legal.some((candidate) => candidate.to === m.to);
-    if (!accepted) {
+    if (
+      typeof m.from !== 'number' ||
+      typeof m.to !== 'number' ||
+      !Number.isInteger(m.from) ||
+      !Number.isInteger(m.to)
+    ) {
       return { ok: false, result: cloneResult(this.result), fen: this.position.fen };
     }
-    const next = this.engine.apply(this.position, m);
+    const legal = this.engine.legalMoves(this.position, m.from);
+    const candidate = legal.find((move) => move.to === m.to);
+    if (!candidate) {
+      return { ok: false, result: cloneResult(this.result), fen: this.position.fen };
+    }
+    if (m.capture !== undefined && m.capture !== candidate.capture) {
+      return { ok: false, result: cloneResult(this.result), fen: this.position.fen };
+    }
+    const next = this.engine.apply(this.position, candidate);
     this.undoFrames.push({
       position: clonePosition(this.position),
       moveCount: this.moves.length,
       historyLength: this.fenHistory.length,
-      result: this.result,
+      result: cloneResult(this.result),
     });
-    this.moves.push(cloneMove(m));
+    this.moves.push(cloneMove(candidate));
     this.fenHistory.push(next.fen);
     this.position = next;
     this.result = this.engine.result(next, this.fenHistory);
