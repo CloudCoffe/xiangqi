@@ -5,6 +5,10 @@
  * Source commit: 31c663f575c357bf96e878e2b8af0cd7b83f4906
  * Source directory: data/tournaments/1956年-全国象棋锦标赛
  *
+ * TEST-ONLY: This fixture must never be imported by the client build or
+ * included in a distributed artifact. The upstream repository declares no
+ * license (GitHub API license: null); see docs/rea/b7-license-residual.md.
+ *
  * `moves` is copied from the source DhtmlXQ_movelist. Each four-character group is
  * (fromFile, fromRank, toFile, toRank), with rank 0 at Black's back rank.
  * `expected` was independently transcribed from those coordinates with cchess
