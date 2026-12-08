@@ -85,11 +85,16 @@ export class GameShell {
   private readonly panelNode: Node;
   private readonly flipNode: Node;
   private readonly hudView: GameHudView;
+  private unsubscribeHud: (() => void) | null = null;
   private viewportWidth = 640;
   private viewportHeight = 1136;
   private renderedFen = '';
 
-  constructor(canvas: Node, adapter: CoreGameAdapter = createCoreGameAdapter()) {
+  constructor(
+    canvas: Node,
+    adapter: CoreGameAdapter = createCoreGameAdapter(),
+    existingHud?: GameHudModel,
+  ) {
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'M1GameShell', 640, 1136);
@@ -110,7 +115,10 @@ export class GameShell {
     flipBackground.fill();
     createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 17, TEXT, 106, 32);
 
-    this.hud = new GameHudModel(adapter);
+    this.hud = existingHud ?? new GameHudModel(adapter);
+    if (this.hud.adapter !== adapter) {
+      throw new Error('GameShell HUD and adapter must share one canonical authority');
+    }
     this.board = new BoardView(this.viewportWidth, this.viewportHeight, this.hud, {
       onSelectionChanged: (_selection: SelectionState) => {
         // Selection is rendered by BoardView's overlay; the HUD remains the
@@ -125,7 +133,7 @@ export class GameShell {
     });
 
     this.hudView = new GameHudView(this.root, this.hud);
-    this.hud.subscribe((state) => {
+    this.unsubscribeHud = this.hud.subscribe((state) => {
       if (state.position.fen !== this.renderedFen) {
         this.board.setPosition(state.position);
         this.renderedFen = state.position.fen;
@@ -149,6 +157,12 @@ export class GameShell {
 
   tick(): void {
     this.hud.tick();
+  }
+
+  dispose(): void {
+    this.unsubscribeHud?.();
+    this.unsubscribeHud = null;
+    this.root.destroy();
   }
 
   resize(): void {

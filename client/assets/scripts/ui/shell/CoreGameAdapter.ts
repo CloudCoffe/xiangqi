@@ -8,6 +8,7 @@
  */
 import { FakeRuleEngine, clonePosition } from '../../core/rule-engine';
 import { FakeGameSession } from '../../core/session';
+import type { SessionEndgameSource } from '../../core/session';
 import type {
   GameResult,
   GameSession,
@@ -61,6 +62,8 @@ export interface CoreGameAdapter extends CoreMoveAuthority {
 export interface CoreGameAdapterOptions {
   readonly engine?: RuleEngine;
   readonly session?: GameSession;
+  /** B10 catalog injected into the canonical GameSession endgame start path. */
+  readonly endgames?: SessionEndgameSource;
   readonly now?: () => number;
 }
 
@@ -94,7 +97,11 @@ export class SessionCoreGameAdapter implements CoreGameAdapter {
   constructor(options: CoreGameAdapterOptions = {}) {
     this.engine = options.engine ?? new FakeRuleEngine();
     this.session =
-      options.session ?? new FakeGameSession(this.engine, { now: options.now ?? (() => Date.now()) });
+      options.session ??
+      new FakeGameSession(this.engine, {
+        endgames: options.endgames,
+        now: options.now ?? (() => Date.now()),
+      });
     this.initialPositionValue = this.engine.initial();
     this.start(DEFAULT_START);
   }
