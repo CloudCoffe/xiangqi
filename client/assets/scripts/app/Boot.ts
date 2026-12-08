@@ -3,19 +3,24 @@
  * component mounts the TypeScript-built M1 UI and keeps it responsive.
  */
 import { Component, _decorator, view } from 'cc';
-import { GameShell } from '../ui/GameShell';
+import { EndgameShell } from '../ui/EndgameShell';
 
 const { ccclass } = _decorator;
 
 @ccclass('XiangqiBoot')
 export class XiangqiBoot extends Component {
-  private shell: GameShell | null = null;
+  private shell: EndgameShell | null = null;
   private lastWidth = 0;
   private lastHeight = 0;
 
   onLoad(): void {
-    this.shell = new GameShell(this.node);
+    this.shell = new EndgameShell(this.node);
     this.rememberViewport();
+  }
+
+  onDestroy(): void {
+    this.shell?.dispose();
+    this.shell = null;
   }
 
   update(): void {

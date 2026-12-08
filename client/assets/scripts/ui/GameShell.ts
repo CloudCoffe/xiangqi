@@ -104,6 +104,7 @@ export class GameShell {
   private replayModel: ReplayTimelineModel | null = null;
   private replayUnsubscribe: (() => void) | null = null;
   private replayModeValue = false;
+  private unsubscribeHud: (() => void) | null = null;
   private viewportWidth = 640;
   private viewportHeight = 1136;
   private renderedFen = '';
@@ -138,6 +139,7 @@ export class GameShell {
     flipBackground.fill();
     createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 17, TEXT, 106, 32);
 
+<<<<<<< HEAD
     this.gameBackNode = createNode(this.gameScreen, 'BackToMenuButton', 128, 44);
     const backBackground = this.gameBackNode.addComponent(Graphics);
     backBackground.fillColor = BUTTON;
@@ -145,6 +147,12 @@ export class GameShell {
     backBackground.fill();
     createLabel(this.gameBackNode, 'BackLabel', '返回主菜单', 16, TEXT, 118, 32);
 
+=======
+    this.hud = existingHud ?? new GameHudModel(adapter);
+    if (this.hud.adapter !== adapter) {
+      throw new Error('GameShell HUD and adapter must share one canonical authority');
+    }
+>>>>>>> a782651f7734d7cc8bfab0aa9033389ba28f701f
     this.board = new BoardView(this.viewportWidth, this.viewportHeight, this.hud, {
       flipped: this.app.settings.state.boardFlipped,
       onSelectionChanged: (_selection: SelectionState) => {
@@ -164,7 +172,7 @@ export class GameShell {
     });
 
     this.hudView = new GameHudView(this.gameScreen, this.hud, () => this.app.backToMenu());
-    this.hud.subscribe((state) => {
+    this.unsubscribeHud = this.hud.subscribe((state) => {
       if (state.position.fen !== this.renderedFen) {
         this.board.setPosition(state.position);
         this.renderedFen = state.position.fen;
@@ -266,6 +274,12 @@ export class GameShell {
     if (this.app.route === 'pve' && !this.replayModeValue) {
       this.hud.tick();
     }
+  }
+
+  dispose(): void {
+    this.unsubscribeHud?.();
+    this.unsubscribeHud = null;
+    this.root.destroy();
   }
 
   resize(): void {
