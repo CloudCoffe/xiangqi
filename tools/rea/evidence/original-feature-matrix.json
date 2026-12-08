@@ -1,0 +1,330 @@
+{
+  "generator": "tools/rea/build_feature_matrix.py",
+  "inputs": {
+    "bundle_map": "tools\\rea\\evidence\\bundle-purpose-map.json",
+    "bundle_map_generator": "tools/rea/build_bundle_purpose_map.py",
+    "bundle_map_apk_sha256": "f1f86c38d3a34e1fe5c7c2d2f8939eb2284c873e3bcfe615e43b3d00a80682c0"
+  },
+  "classification_legend": {
+    "可复刻": "local capability that can be rebuilt with this repository",
+    "需自研替代": "requires an independently specified client/server/content replacement",
+    "不可复刻": "depends on proprietary vendor services or schemas"
+  },
+  "coverage": {
+    "inventory_bundle_count": 68,
+    "assigned_bundle_count": 68,
+    "coverage_percent": 100,
+    "features": 13,
+    "classification_counts": {
+      "不可复刻": 1,
+      "可复刻": 7,
+      "需自研替代": 5
+    },
+    "r3_unknown_bundles": [
+      "Bundle-QQFive",
+      "Bundle-QMZL",
+      "Bundle-JZJZ",
+      "Bundle-QiJi",
+      "Bundle-hsMatch",
+      "Bundle-Health"
+    ],
+    "unknown_bundles_are_explicitly_assigned": true
+  },
+  "features": [
+    {
+      "id": "local_board_and_rules",
+      "feature": "Local board, legal-move and battle presentation",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-BattleCore",
+        "Bundle-BattleBase",
+        "Bundle-BasePvp",
+        "Bundle-Base",
+        "Bundle-CommIcon"
+      ],
+      "rationale": "Board/rule behavior is a local capability already covered by the B-series core and perft work; the shipped bundles establish the presentation surface, not copied source.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "bundle presence, dependencies and packaged file inventory"
+        },
+        {
+          "source": "R2 recovery report",
+          "evidence_id": "ev_775887e5f7fd55bb14577443f5ef25f65c593da24cad8318bd4582496e07dc81",
+          "why": "scripts are not readable; implementation must remain independent"
+        }
+      ]
+    },
+    {
+      "id": "home_and_navigation",
+      "feature": "Home, lobby, theme and navigation shell",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-Home",
+        "Bundle-Hall",
+        "Bundle-Preload",
+        "Bundle-TipActivity",
+        "Bundle-ThemeDefault"
+      ],
+      "rationale": "The shell is client-side navigation and presentation; it can be rebuilt from the observed entry/resource structure.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "Home/Hall/Preload/Theme bundle and dependency observations"
+        }
+      ]
+    },
+    {
+      "id": "pve_and_endgames",
+      "feature": "PVE, exercise and endgame/stage flows",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-PVE",
+        "Bundle-levelmap",
+        "Bundle-God",
+        "Bundle-ExercisePvp"
+      ],
+      "rationale": "PVE and staged endgame flows can run entirely in the client with independently authored level content; no server dependency is established by the static evidence.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "PVE, levelmap, God and exercise packages are present"
+        }
+      ]
+    },
+    {
+      "id": "variant_modes_and_guides",
+      "feature": "Additional game variants and their guides",
+      "classification": "需自研替代",
+      "bundles": [
+        "Bundle-FFQ",
+        "Bundle-guideFFQ",
+        "Bundle-guideJQ",
+        "Bundle-JZJZ",
+        "Bundle-QiJi",
+        "Bundle-DoLightChess",
+        "Bundle-MNXQ",
+        "Bundle-QMZL",
+        "Bundle-QQFive",
+        "Bundle-limitedTimeGame"
+      ],
+      "rationale": "Several names and acronyms are not sufficient to recover exact rules or content; any retained variant needs an independent rule/content specification rather than reuse of encrypted implementation.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "variant bundle names; six unresolved bundle purposes are explicitly marked unknown in R3"
+        }
+      ]
+    },
+    {
+      "id": "pvp_and_matchmaking",
+      "feature": "PVP rooms, matchmaking, qualifying, teams and leagues",
+      "classification": "需自研替代",
+      "bundles": [
+        "Bundle-Match",
+        "Bundle-Qualifying",
+        "Bundle-QualifyingAnimation",
+        "Bundle-Team",
+        "Bundle-league",
+        "Bundle-InvitePK",
+        "Bundle-hsMatch"
+      ],
+      "rationale": "The shipped UI indicates server-backed multiplayer workflows; a new backend, room protocol and matchmaking service must be built or supplied.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "match/qualifying/team/league package graph and dependencies"
+        }
+      ]
+    },
+    {
+      "id": "qipu_and_replay",
+      "feature": "Game-record analysis and replay presentation",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-QipuAI",
+        "Bundle-QipuLive"
+      ],
+      "rationale": "Local record/replay and analysis presentation can be rebuilt from the B7/B11 work and independently authored data; live feed transport is a separate server choice.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "QipuAI and QipuLive packages and dependencies"
+        }
+      ]
+    },
+    {
+      "id": "activities_and_economy",
+      "feature": "Activities, rewards, store, inventory, VIP and health notices",
+      "classification": "需自研替代",
+      "bundles": [
+        "Bundle-ActivityHigh",
+        "Bundle-ActivityHigh2",
+        "Bundle-ActivityMid",
+        "Bundle-ActivityLow",
+        "Bundle-ActivityYear",
+        "Bundle-Trip",
+        "Bundle-GetReward",
+        "Bundle-Huodone",
+        "Bundle-FaCai",
+        "Bundle-FaCaiGuide",
+        "Bundle-FaCaiZone",
+        "Bundle-RedBagActivity",
+        "Bundle-GameStore",
+        "Bundle-vip",
+        "Bundle-bag",
+        "Bundle-achievement",
+        "Bundle-AD",
+        "Bundle-Health"
+      ],
+      "rationale": "These are server-driven or configurable product surfaces; replacement requires new configuration, economy, ad policy and content. Bundle-Health remains explicitly uncertain in R3.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "activity/economy packages and dependencies; Health purpose is marked unknown"
+        }
+      ]
+    },
+    {
+      "id": "social_and_profile",
+      "feature": "Player profile, mail, friends and sharing UI",
+      "classification": "需自研替代",
+      "bundles": [
+        "Bundle-FriendRank",
+        "Bundle-Mail",
+        "Bundle-playerInfo",
+        "Bundle-self",
+        "Bundle-share",
+        "Bundle-Team",
+        "Bundle-login"
+      ],
+      "rationale": "Generic profile and social UI can be reimplemented, but it needs a new identity and backend rather than a copied vendor adapter.",
+      "evidence": [
+        {
+          "source": "Package identity",
+          "evidence_id": "ev_f6e7baef66fbbdee5ccc2f6d24aa4781e70a3b3bf5faf0c948eb1322cbf63421",
+          "why": "shipped package is a Tencent application; vendor integrations are not portable"
+        },
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "profile/mail/friends/share/login packages"
+        }
+      ]
+    },
+    {
+      "id": "customization_and_resources",
+      "feature": "Themes, icons and cosmetic decoration",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-ThemeDefault",
+        "Bundle-CommIcon",
+        "Bundle-Decorate",
+        "Bundle-DecoratePK"
+      ],
+      "rationale": "Cosmetic assets and local presentation can be replaced or rebuilt with new licensed assets.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "theme, icon and decoration bundles"
+        }
+      ]
+    },
+    {
+      "id": "progression_and_ranking",
+      "feature": "Achievements, honor roads and ranking presentation",
+      "classification": "需自研替代",
+      "bundles": [
+        "Bundle-HonorRoad",
+        "Bundle-RankList",
+        "Bundle-achievement",
+        "Bundle-FriendRank"
+      ],
+      "rationale": "Progression and rank data need an independently defined persistence/backend model; only the UI package presence is established.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "honor/rank/achievement package rows"
+        }
+      ]
+    },
+    {
+      "id": "tencent_platform_adapters",
+      "feature": "Exact Tencent account, share, ad and JCE platform adapters",
+      "classification": "不可复刻",
+      "bundles": [
+        "Bundle-login",
+        "Bundle-share",
+        "Bundle-AD",
+        "Bundle-vip",
+        "jce-schemas-qqchess",
+        "jce-schemas-wxfive"
+      ],
+      "rationale": "The exact vendor-side identity/social/ad protocol and Tencent JCE schemas are proprietary integrations; without Tencent service access and contracts they cannot be reproduced. A separate generic login/share/ad implementation remains possible.",
+      "evidence": [
+        {
+          "source": "Package identity",
+          "evidence_id": "ev_f6e7baef66fbbdee5ccc2f6d24aa4781e70a3b3bf5faf0c948eb1322cbf63421",
+          "why": "the shipped package is com.tencent.qqgame.xq"
+        },
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "login/share/AD/VIP and qqchess/wxfive schema bundles"
+        }
+      ]
+    },
+    {
+      "id": "ai_engine",
+      "feature": "Embedded AI and local fallback",
+      "classification": "可复刻",
+      "bundles": [
+        "Bundle-QipuAI",
+        "Bundle-PVE"
+      ],
+      "rationale": "AI access and a random-legal fallback can be rebuilt independently; the original Pikafish integration is a shipped capability, not a required private protocol.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "QipuAI and PVE package presence"
+        },
+        {
+          "source": "R2 recovery report",
+          "evidence_id": "ev_775887e5f7fd55bb14577443f5ef25f65c593da24cad8318bd4582496e07dc81",
+          "why": "script source is not required for an independent AI implementation"
+        }
+      ]
+    },
+    {
+      "id": "runtime_infrastructure",
+      "feature": "Launch, preload, script package and runtime infrastructure",
+      "classification": "可复刻",
+      "bundles": [
+        "main",
+        "scripts",
+        "resources",
+        "internal",
+        "multiCommon",
+        "Bundle-Preload"
+      ],
+      "rationale": "The shipping container and runtime wiring can be recreated with a transparent build; encrypted original scripts are not a dependency for the rebuild.",
+      "evidence": [
+        {
+          "source": "R3 bundle map",
+          "evidence_id": "ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0",
+          "why": "main/scripts/resources/internal/multiCommon package rows"
+        }
+      ]
+    }
+  ]
+}

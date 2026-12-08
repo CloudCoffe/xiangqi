@@ -1,0 +1,33 @@
+# R5: original feature matrix
+
+Inputs are the R3 bundle map plus the R2 recovery boundary. The matrix
+does not claim that an encrypted implementation is readable; it classifies
+the observable product capability.
+
+- Inventory bundles mapped: 68 / 68 (100%)
+- Feature groups: 13
+- R3 unknown bundles retained explicitly: Bundle-QQFive, Bundle-QMZL, Bundle-JZJZ, Bundle-QiJi, Bundle-hsMatch, Bundle-Health
+
+| ID | Feature | Class | Bundles | Rationale | Evidence |
+|---|---|---|---|---|---|
+| local_board_and_rules | Local board, legal-move and battle presentation | 可复刻 | Bundle-BattleCore, Bundle-BattleBase, Bundle-BasePvp, Bundle-Base, Bundle-CommIcon | Board/rule behavior is a local capability already covered by the B-series core and perft work; the shipped bundles establish the presentation surface, not copied source. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0; ev_775887e5f7fd55bb14577443f5ef25f65c593da24cad8318bd4582496e07dc81 |
+| home_and_navigation | Home, lobby, theme and navigation shell | 可复刻 | Bundle-Home, Bundle-Hall, Bundle-Preload, Bundle-TipActivity, Bundle-ThemeDefault | The shell is client-side navigation and presentation; it can be rebuilt from the observed entry/resource structure. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| pve_and_endgames | PVE, exercise and endgame/stage flows | 可复刻 | Bundle-PVE, Bundle-levelmap, Bundle-God, Bundle-ExercisePvp | PVE and staged endgame flows can run entirely in the client with independently authored level content; no server dependency is established by the static evidence. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| variant_modes_and_guides | Additional game variants and their guides | 需自研替代 | Bundle-FFQ, Bundle-guideFFQ, Bundle-guideJQ, Bundle-JZJZ, Bundle-QiJi, Bundle-DoLightChess, Bundle-MNXQ, Bundle-QMZL, Bundle-QQFive, Bundle-limitedTimeGame | Several names and acronyms are not sufficient to recover exact rules or content; any retained variant needs an independent rule/content specification rather than reuse of encrypted implementation. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| pvp_and_matchmaking | PVP rooms, matchmaking, qualifying, teams and leagues | 需自研替代 | Bundle-Match, Bundle-Qualifying, Bundle-QualifyingAnimation, Bundle-Team, Bundle-league, Bundle-InvitePK, Bundle-hsMatch | The shipped UI indicates server-backed multiplayer workflows; a new backend, room protocol and matchmaking service must be built or supplied. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| qipu_and_replay | Game-record analysis and replay presentation | 可复刻 | Bundle-QipuAI, Bundle-QipuLive | Local record/replay and analysis presentation can be rebuilt from the B7/B11 work and independently authored data; live feed transport is a separate server choice. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| activities_and_economy | Activities, rewards, store, inventory, VIP and health notices | 需自研替代 | Bundle-ActivityHigh, Bundle-ActivityHigh2, Bundle-ActivityMid, Bundle-ActivityLow, Bundle-ActivityYear, Bundle-Trip, Bundle-GetReward, Bundle-Huodone, Bundle-FaCai, Bundle-FaCaiGuide, Bundle-FaCaiZone, Bundle-RedBagActivity, Bundle-GameStore, Bundle-vip, Bundle-bag, Bundle-achievement, Bundle-AD, Bundle-Health | These are server-driven or configurable product surfaces; replacement requires new configuration, economy, ad policy and content. Bundle-Health remains explicitly uncertain in R3. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| social_and_profile | Player profile, mail, friends and sharing UI | 需自研替代 | Bundle-FriendRank, Bundle-Mail, Bundle-playerInfo, Bundle-self, Bundle-share, Bundle-Team, Bundle-login | Generic profile and social UI can be reimplemented, but it needs a new identity and backend rather than a copied vendor adapter. | ev_f6e7baef66fbbdee5ccc2f6d24aa4781e70a3b3bf5faf0c948eb1322cbf63421; ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| customization_and_resources | Themes, icons and cosmetic decoration | 可复刻 | Bundle-ThemeDefault, Bundle-CommIcon, Bundle-Decorate, Bundle-DecoratePK | Cosmetic assets and local presentation can be replaced or rebuilt with new licensed assets. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| progression_and_ranking | Achievements, honor roads and ranking presentation | 需自研替代 | Bundle-HonorRoad, Bundle-RankList, Bundle-achievement, Bundle-FriendRank | Progression and rank data need an independently defined persistence/backend model; only the UI package presence is established. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| tencent_platform_adapters | Exact Tencent account, share, ad and JCE platform adapters | 不可复刻 | Bundle-login, Bundle-share, Bundle-AD, Bundle-vip, jce-schemas-qqchess, jce-schemas-wxfive | The exact vendor-side identity/social/ad protocol and Tencent JCE schemas are proprietary integrations; without Tencent service access and contracts they cannot be reproduced. A separate generic login/share/ad implementation remains possible. | ev_f6e7baef66fbbdee5ccc2f6d24aa4781e70a3b3bf5faf0c948eb1322cbf63421; ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+| ai_engine | Embedded AI and local fallback | 可复刻 | Bundle-QipuAI, Bundle-PVE | AI access and a random-legal fallback can be rebuilt independently; the original Pikafish integration is a shipped capability, not a required private protocol. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0; ev_775887e5f7fd55bb14577443f5ef25f65c593da24cad8318bd4582496e07dc81 |
+| runtime_infrastructure | Launch, preload, script package and runtime infrastructure | 可复刻 | main, scripts, resources, internal, multiCommon, Bundle-Preload | The shipping container and runtime wiring can be recreated with a transparent build; encrypted original scripts are not a dependency for the rebuild. | ev_61a2e83d9e67fbe54ce7aed043caafab726f02ba8af287131bffab25d8eecfb0 |
+
+## Interpretation
+
+- `可复刻`: local capability, rebuildable from domain logic and independently licensed assets.
+- `需自研替代`: retained capability requires a new backend, content model or service contract.
+- `不可复刻`: the exact vendor service/schema integration cannot be reproduced without Tencent access; the surrounding generic UI can still be replaced.
+
+The six R3 `unknown` bundle purposes are included in the matrix and are explicitly marked as requiring independent specification; no unknown was silently treated as a known feature.
