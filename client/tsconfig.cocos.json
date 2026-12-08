@@ -1,0 +1,11 @@
+{
+  // Build-time override for Cocos Creator. `client/tsconfig.json` is the
+  // checked-in, self-contained baseline (strict + path aliases) so that a clean
+  // clone type-checks without the editor's generated `temp/tsconfig.cocos.json`.
+  // The build script adds this file only when Creator needs its own emit flags.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "sourceMap": false
+  }
+}

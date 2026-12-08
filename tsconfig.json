@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "baseUrl": "client",
+    "paths": {
+      "@app/*": ["assets/scripts/app/*"],
+      "@ui/*": ["assets/scripts/ui/*"],
+      "@core/*": ["assets/scripts/core/*"],
+      "@ai/*": ["assets/scripts/ai/*"],
+      "@data/*": ["assets/scripts/data/*"]
+    }
+  },
+  "include": [
+    "client/assets/scripts/app/**/*.ts",
+    "client/assets/scripts/ui/**/*.ts",
+    "client/tests/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "client/build",
+    "client/temp",
+    "client/library",
+    "client/local",
+    "client/profiles"
+  ]
+}
