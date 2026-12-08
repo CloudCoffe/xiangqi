@@ -1,12 +1,11 @@
 /**
- * Placeholder xq-core rule engine (P2).
+ * xq-core rule engine.
  *
- * The frozen interface lives in ./types.ts. This file only provides an empty,
- * deterministic implementation so the 40-step fake-data smoke path can run.
- * Real xiangqi rules land in B1-B4/B6/B7 without changing these signatures.
+ * The frozen interface lives in ./types.ts. Board/FEN and seven-piece
+ * pseudo-legal move generation are implemented without changing signatures.
  *
- * Fake semantics:
- * - every piece slides like a rook (any distance, blocked by pieces);
+ * Current semantics:
+ * - all seven piece movement rules and river/palace restrictions are active;
  * - isInCheck() is always false and result() is always "none";
  * - toChinese() emits a debug token, not real Chinese notation.
  */
@@ -335,8 +334,177 @@ function squareLabel(sq: number): string {
   return `${fileOf(sq) + 1}${rankOf(sq)}`;
 }
 
+const HORSE_STEPS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [1, 2, 0, 1],
+  [-1, 2, 0, 1],
+  [1, -2, 0, -1],
+  [-1, -2, 0, -1],
+  [2, 1, 1, 0],
+  [2, -1, 1, 0],
+  [-2, 1, -1, 0],
+  [-2, -1, -1, 0],
+];
+
+const ELEPHANT_STEPS: ReadonlyArray<readonly [number, number]> = [
+  [2, 2],
+  [2, -2],
+  [-2, 2],
+  [-2, -2],
+];
+
+const ADVISOR_STEPS: ReadonlyArray<readonly [number, number]> = [
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
+
+function addTarget(
+  piece: Piece,
+  file: number,
+  rank: number,
+  board: ReadonlyMap<number, Piece>,
+  moves: Move[],
+  includeKingCapture = false,
+): void {
+  if (!onBoard(file, rank)) {
+    return;
+  }
+  const target = squareAt(file, rank);
+  const occupant = board.get(target);
+  if (!occupant) {
+    moves.push({ from: piece.sq, to: target });
+  } else if (
+    occupant.side !== piece.side &&
+    (includeKingCapture || occupant.kind !== 'K')
+  ) {
+    moves.push({ from: piece.sq, to: target, capture: occupant.id });
+  }
+}
+
+function generatePieceMoves(
+  piece: Piece,
+  board: ReadonlyMap<number, Piece>,
+  includeKingCapture: boolean,
+): Move[] {
+  const moves: Move[] = [];
+  const file = fileOf(piece.sq);
+  const rank = rankOf(piece.sq);
+
+  if (piece.kind === 'K') {
+    for (const [df, dr] of ROOK_DIRECTIONS) {
+      const targetFile = file + df;
+      const targetRank = rank + dr;
+      if (onBoard(targetFile, targetRank) && inPalace(piece.side, squareAt(targetFile, targetRank))) {
+        addTarget(piece, targetFile, targetRank, board, moves, includeKingCapture);
+      }
+    }
+    if (includeKingCapture) {
+      for (const candidate of board.values()) {
+        if (candidate.kind !== 'K' || candidate.side === piece.side || fileOf(candidate.sq) !== file) {
+          continue;
+        }
+        let blocked = false;
+        const low = Math.min(rank, rankOf(candidate.sq));
+        const high = Math.max(rank, rankOf(candidate.sq));
+        for (let scanRank = low + 1; scanRank < high; scanRank += 1) {
+          if (board.has(squareAt(file, scanRank))) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) {
+          moves.push({ from: piece.sq, to: candidate.sq, capture: candidate.id });
+        }
+      }
+    }
+    return moves;
+  }
+
+  if (piece.kind === 'A') {
+    for (const [df, dr] of ADVISOR_STEPS) {
+      const targetFile = file + df;
+      const targetRank = rank + dr;
+      if (onBoard(targetFile, targetRank) && inPalace(piece.side, squareAt(targetFile, targetRank))) {
+        addTarget(piece, targetFile, targetRank, board, moves, includeKingCapture);
+      }
+    }
+    return moves;
+  }
+
+  if (piece.kind === 'B') {
+    for (const [df, dr] of ELEPHANT_STEPS) {
+      const targetFile = file + df;
+      const targetRank = rank + dr;
+      if (!onBoard(targetFile, targetRank)) {
+        continue;
+      }
+      if (piece.side === 0 ? targetRank < 5 : targetRank > 4) {
+        continue;
+      }
+      if (board.has(squareAt(file + df / 2, rank + dr / 2))) {
+        continue;
+      }
+      addTarget(piece, targetFile, targetRank, board, moves, includeKingCapture);
+    }
+    return moves;
+  }
+
+  if (piece.kind === 'N') {
+    for (const [df, dr, legFile, legRank] of HORSE_STEPS) {
+      if (board.has(squareAt(file + legFile, rank + legRank))) {
+        continue;
+      }
+      addTarget(piece, file + df, rank + dr, board, moves, includeKingCapture);
+    }
+    return moves;
+  }
+
+  if (piece.kind === 'P') {
+    addTarget(piece, file, rank + (piece.side === 0 ? -1 : 1), board, moves, includeKingCapture);
+    if (piece.side === 0 ? rank <= 4 : rank >= 5) {
+      addTarget(piece, file - 1, rank, board, moves, includeKingCapture);
+      addTarget(piece, file + 1, rank, board, moves, includeKingCapture);
+    }
+    return moves;
+  }
+
+  for (const [df, dr] of ROOK_DIRECTIONS) {
+    let targetFile = file + df;
+    let targetRank = rank + dr;
+    let screen: Piece | null = null;
+    while (onBoard(targetFile, targetRank)) {
+      const occupant = board.get(squareAt(targetFile, targetRank));
+      if (piece.kind === 'R') {
+        if (!occupant) {
+          moves.push({ from: piece.sq, to: squareAt(targetFile, targetRank) });
+        } else {
+          if (occupant.side !== piece.side && (includeKingCapture || occupant.kind !== 'K')) {
+            moves.push({ from: piece.sq, to: occupant.sq, capture: occupant.id });
+          }
+          break;
+        }
+      } else if (!screen) {
+        if (!occupant) {
+          moves.push({ from: piece.sq, to: squareAt(targetFile, targetRank) });
+        } else {
+          screen = occupant;
+        }
+      } else if (occupant) {
+        if (occupant.side !== piece.side && (includeKingCapture || occupant.kind !== 'K')) {
+          moves.push({ from: piece.sq, to: occupant.sq, capture: occupant.id });
+        }
+        break;
+      }
+      targetFile += df;
+      targetRank += dr;
+    }
+  }
+  return moves;
+}
+
 /**
- * Empty RuleEngine implementation: fake moves, no check/result logic.
+ * RuleEngine implementation with real pseudo-legal move generation.
  */
 export class FakeRuleEngine implements RuleEngine {
   initial(): Position {
@@ -359,79 +527,7 @@ export class FakeRuleEngine implements RuleEngine {
       if (from !== undefined && piece.sq !== from) {
         continue;
       }
-      const addDestination = (file: number, rank: number): void => {
-        if (!onBoard(file, rank)) {
-          return;
-        }
-        const target = squareAt(file, rank);
-        const occupant = bySquare.get(target);
-        if (!occupant) {
-          moves.push({ from: piece.sq, to: target });
-        } else if (occupant.side !== piece.side && occupant.kind !== 'K') {
-          moves.push({ from: piece.sq, to: target, capture: occupant.id });
-        }
-      };
-
-      if (piece.kind === 'K') {
-        for (const [df, dr] of ROOK_DIRECTIONS) {
-          const file = fileOf(piece.sq) + df;
-          const rank = rankOf(piece.sq) + dr;
-          if (onBoard(file, rank) && inPalace(piece.side, squareAt(file, rank))) {
-            addDestination(file, rank);
-          }
-        }
-        continue;
-      }
-      if (piece.kind === 'A') {
-        for (const [df, dr] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-          const file = fileOf(piece.sq) + df;
-          const rank = rankOf(piece.sq) + dr;
-          if (onBoard(file, rank) && inPalace(piece.side, squareAt(file, rank))) {
-            addDestination(file, rank);
-          }
-        }
-        continue;
-      }
-      if (piece.kind === 'B') {
-        for (const [df, dr] of [[2, 2], [2, -2], [-2, 2], [-2, -2]] as const) {
-          const file = fileOf(piece.sq) + df;
-          const rank = rankOf(piece.sq) + dr;
-          if (onBoard(file, rank) && (piece.side === 0 ? rank >= 5 : rank <= 4)) {
-            addDestination(file, rank);
-          }
-        }
-        continue;
-      }
-      if (piece.kind === 'P') {
-        const rank = rankOf(piece.sq);
-        const file = fileOf(piece.sq);
-        addDestination(file, rank + (piece.side === 0 ? -1 : 1));
-        if (piece.side === 0 ? rank <= 4 : rank >= 5) {
-          addDestination(file - 1, rank);
-          addDestination(file + 1, rank);
-        }
-        continue;
-      }
-      for (const [df, dr] of ROOK_DIRECTIONS) {
-        let file = fileOf(piece.sq) + df;
-        let rank = rankOf(piece.sq) + dr;
-        while (onBoard(file, rank)) {
-          const target = squareAt(file, rank);
-          const occupant = bySquare.get(target);
-          if (!occupant) {
-            moves.push({ from: piece.sq, to: target });
-          } else {
-            // Placeholder rules never capture a king: a real engine (B3)
-            // rejects moves that leave the mover in check instead.
-            if (occupant.side !== piece.side && occupant.kind !== 'K') {
-              moves.push({ from: piece.sq, to: target, capture: occupant.id });
-            }
-            break;
-          }
-          file += df;
-          rank += dr;
-        }
-      }
+      moves.push(...generatePieceMoves(piece, bySquare, false));
     }
     return moves;
   }
