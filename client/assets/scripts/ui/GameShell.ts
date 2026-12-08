@@ -1,6 +1,6 @@
 /**
  * Runtime-built M1 game shell. Boot.scene intentionally remains a thin Canvas
- * shell; titles, background, board panel and controls are created here.
+ * shell; titles, background, board panel, HUD and controls are created here.
  */
 import {
   Color,
@@ -12,13 +12,15 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { RuleEngine } from '../core/types';
+import { FakeRuleEngine } from '../core/rule-engine';
+import type { GameSession, Move, RuleEngine } from '../core/types';
 import { BoardView } from './board/BoardView';
+import { GameHudModel } from './shell/GameHudModel';
+import { GameHudView } from './shell/GameHudView';
 
 const UI_2D = Layers.Enum.UI_2D;
 const TEXT = new Color(244, 230, 205, 255);
 const MUTED = new Color(196, 174, 143, 255);
-const GOLD = new Color(219, 165, 77, 255);
 const PANEL = new Color(47, 31, 19, 225);
 const BUTTON = new Color(116, 67, 32, 255);
 const BACKGROUND_TOP = new Color(31, 22, 17, 255);
@@ -61,6 +63,7 @@ function createLabel(
   label.string = text;
   label.fontSize = fontSize;
   label.lineHeight = fontSize * 1.2;
+  label.fontFamily = 'Microsoft YaHei';
   label.color = color;
   label.enableWrapText = false;
   return label;
@@ -69,62 +72,67 @@ function createLabel(
 export class GameShell {
   readonly root: Node;
   readonly board: BoardView;
-  private readonly canvas: Node;
+  readonly hud: GameHudModel;
   private readonly background: Graphics;
   private readonly panel: Graphics;
   private readonly title: Label;
   private readonly subtitle: Label;
-  private readonly status: Label;
-  private readonly footer: Label;
   private readonly panelNode: Node;
   private readonly flipNode: Node;
+  private readonly hudView: GameHudView;
   private viewportWidth = 640;
   private viewportHeight = 1136;
+  private renderedFen = '';
 
-  constructor(canvas: Node, engine?: RuleEngine) {
+  constructor(canvas: Node, engine: RuleEngine = new FakeRuleEngine(), session?: GameSession) {
     view.setDesignResolutionSize(640, 1136, ResolutionPolicy.FIXED_WIDTH);
-    this.canvas = canvas;
     ensureTransform(canvas, 640, 1136);
     this.root = createNode(canvas, 'M1GameShell', 640, 1136);
 
     const backgroundNode = createNode(this.root, 'Background', 640, 1136);
     this.background = backgroundNode.addComponent(Graphics);
 
-    this.title = createLabel(this.root, 'Title', '象棋 · 单机对局', 42, TEXT, 560, 64);
-    this.subtitle = createLabel(this.root, 'Subtitle', 'M1 · 人机闭环', 18, MUTED, 420, 30);
-    this.status = createLabel(this.root, 'Status', '红方先行', 20, GOLD, 560, 34);
+    this.title = createLabel(this.root, 'Title', '象棋 · 单机对局', 34, TEXT, 430, 52);
+    this.subtitle = createLabel(this.root, 'Subtitle', 'M1 · 人机闭环', 17, MUTED, 420, 26);
 
     this.panelNode = createNode(this.root, 'BoardPanel', 620, 700);
     this.panel = this.panelNode.addComponent(Graphics);
 
-    this.footer = createLabel(
-      this.root,
-      'Footer',
-      '9 路 × 10 行 · 九宫 · 楚河汉界 · 自适应缩放',
-      17,
-      MUTED,
-      580,
-      34,
-    );
-
-    this.flipNode = createNode(this.root, 'FlipButton', 116, 48);
+    this.flipNode = createNode(this.root, 'FlipButton', 116, 44);
     const flipBackground = this.flipNode.addComponent(Graphics);
     flipBackground.fillColor = BUTTON;
-    flipBackground.roundRect(-58, -24, 116, 48, 16);
+    flipBackground.roundRect(-58, -22, 116, 44, 14);
     flipBackground.fill();
-    createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 18, TEXT, 106, 34);
+    createLabel(this.flipNode, 'FlipLabel', '翻转棋盘', 17, TEXT, 106, 32);
 
-    this.board =
-      engine === undefined
-        ? new BoardView(this.viewportWidth, this.viewportHeight)
-        : new BoardView(this.viewportWidth, this.viewportHeight, engine);
+    this.board = new BoardView(this.viewportWidth, this.viewportHeight, engine);
+    this.root.addChild(this.board.node);
     this.flipNode.on(Node.EventType.TOUCH_END, () => {
       this.board.toggleFlip();
-      this.status.string = this.board.flipped ? '黑方视角' : '红方视角';
     });
-    this.root.addChild(this.board.node);
+
+    this.hud = new GameHudModel(engine, { session });
+    this.hudView = new GameHudView(this.root, this.hud);
+    this.hud.subscribe((state) => {
+      if (state.position.fen !== this.renderedFen) {
+        this.board.setPosition(state.position);
+        this.renderedFen = state.position.fen;
+      }
+      this.hudView.render(state);
+    });
+    this.renderedFen = this.hud.state.position.fen;
+    this.hudView.render(this.hud.state);
 
     this.resize();
+  }
+
+  /** F2/F3 integration seam: play a core-validated move through the HUD model. */
+  playMove(move: Move): boolean {
+    return this.hud.playMove(move).ok;
+  }
+
+  tick(): void {
+    this.hud.tick();
   }
 
   resize(): void {
@@ -164,13 +172,12 @@ export class GameShell {
     this.panel.roundRect(-panelWidth / 2, -panelHeight / 2, panelWidth, panelHeight, 22);
     this.panel.stroke();
 
-    const boardY = -46;
+    const boardY = -84;
     this.panelNode.setPosition(0, boardY, 0);
     this.board.node.setPosition(0, boardY, 0);
-    this.title.node.setPosition(0, top - 70, 0);
-    this.subtitle.node.setPosition(0, top - 120, 0);
-    this.status.node.setPosition(0, top - 172, 0);
-    this.footer.node.setPosition(0, bottom + 64, 0);
-    this.flipNode.setPosition(this.viewportWidth / 2 - 76, top - 70, 0);
+    this.title.node.setPosition(0, top - 38, 0);
+    this.subtitle.node.setPosition(0, top - 70, 0);
+    this.flipNode.setPosition(this.viewportWidth / 2 - 72, top - 38, 0);
+    this.hudView.resize(this.viewportWidth, this.viewportHeight);
   }
 }
