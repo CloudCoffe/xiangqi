@@ -7,6 +7,7 @@
  * session, HUD history, replay save and terminal result stay consistent.
  */
 import type { AiEngine, AiOptions, Move, Position } from '../../core/types';
+import { createAbortController, type AbortControllerLike } from '../../ai/abort-controller';
 import { difficultyProfile } from '../../ai/simple-ai';
 import type { CoreMoveOutcome } from './CoreGameAdapter';
 import type { GameHudModel } from './GameHudModel';
@@ -45,6 +46,13 @@ export interface AiTurnControllerOptions {
   readonly logger?: Pick<Console, 'warn'>;
 }
 
+/**
+ * Keep one synchronous offline fallback search below the longest acceptable
+ * main-thread pause. Level 1 still uses its native 300 ms profile; levels 3-5
+ * are capped at the existing 600 ms level-2 budget instead of 1.2-3 s.
+ */
+export const AI_TURN_MAX_TIME_MS = 600;
+
 const IDLE_STATE: AiTurnState = Object.freeze({
   thinking: false,
   error: null,
@@ -78,7 +86,7 @@ export class AiTurnController {
   private stateValue: AiTurnState = IDLE_STATE;
   private generation = 0;
   private activeGeneration: number | null = null;
-  private abortController: AbortController | null = null;
+  private abortController: AbortControllerLike | null = null;
   private disposed = false;
 
   constructor(options: AiTurnControllerOptions) {
@@ -142,9 +150,12 @@ export class AiTurnController {
     }
 
     const level = this.level();
-    const timeMs = Math.max(1, Math.floor(this.timeMs(level)));
+    const timeMs = Math.max(
+      1,
+      Math.min(AI_TURN_MAX_TIME_MS, Math.floor(this.timeMs(level))),
+    );
     const token = ++this.generation;
-    const controller = new AbortController();
+    const controller = createAbortController();
     this.activeGeneration = token;
     this.abortController = controller;
     this.updateState({ thinking: true, error: null, lastMove: null });
@@ -183,7 +194,7 @@ export class AiTurnController {
 
   private async runTurn(
     token: number,
-    controller: AbortController,
+    controller: AbortControllerLike,
     position: Position,
     level: AiTurnLevel,
     timeMs: number,
@@ -191,10 +202,16 @@ export class AiTurnController {
     let failure: string | null = null;
     let committed: Move | null = null;
     try {
+      // Give the host a macrotask to paint the published thinking state before
+      // SimpleAi enters its synchronous offline fallback search.
+      await this.yieldBeforeBestMove();
+      if (!this.isCurrent(token, controller, position)) {
+        return;
+      }
       const candidate = await this.ai.bestMove(position, {
         level,
         timeMs,
-        signal: controller.signal,
+        signal: controller.signal as unknown as AbortSignal,
       });
       if (!this.isCurrent(token, controller, position)) {
         return;
@@ -260,7 +277,7 @@ export class AiTurnController {
     return legal === undefined ? null : cloneMove(legal);
   }
 
-  private isTokenActive(token: number, controller: AbortController): boolean {
+  private isTokenActive(token: number, controller: AbortControllerLike): boolean {
     return (
       !this.disposed &&
       this.generation === token &&
@@ -270,11 +287,17 @@ export class AiTurnController {
     );
   }
 
-  private isCurrent(token: number, controller: AbortController, position: Position): boolean {
+  private isCurrent(token: number, controller: AbortControllerLike, position: Position): boolean {
     return (
       this.isTokenActive(token, controller) &&
       this.hud.state.position.fen === position.fen
     );
+  }
+
+  private yieldBeforeBestMove(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
   }
 
   private clearError(): void {

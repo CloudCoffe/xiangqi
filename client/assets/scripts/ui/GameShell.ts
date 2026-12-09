@@ -673,6 +673,7 @@ export class GameShell {
     const interactive =
       !this.replayModeValue &&
       !this.aiTurn.state.thinking &&
+      this.aiTurn.state.error === null &&
       (this.app.route === 'pve' ||
         (this.app.route === 'endgame' && endgame.phase === 'playing'));
     this.board.setInteractionEnabled(interactive);

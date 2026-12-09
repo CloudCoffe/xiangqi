@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeRuleEngine } from '../assets/scripts/core/rule-engine';
 import type { AiEngine, AiOptions, Move, Position } from '../assets/scripts/core/types';
-import { AiTurnController, type AiTurnLevel } from '../assets/scripts/ui/shell/AiTurnController';
+import {
+  AI_TURN_MAX_TIME_MS,
+  AiTurnController,
+  type AiTurnLevel,
+} from '../assets/scripts/ui/shell/AiTurnController';
 import { createCoreGameAdapter } from '../assets/scripts/ui/shell/CoreGameAdapter';
 import { GameHudModel } from '../assets/scripts/ui/shell/GameHudModel';
 
@@ -43,13 +47,20 @@ class DeferredAi implements AiEngine {
   }
 }
 
+async function nextTask(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 async function settle(): Promise<void> {
+  await nextTask();
   for (let index = 0; index < 4; index += 1) {
     await Promise.resolve();
   }
 }
 
-function setup(initialLevel: AiTurnLevel = 3) {
+function setup(initialLevel: AiTurnLevel = 3, requestedTimeMs = 77) {
   const engine = new FakeRuleEngine();
   const adapter = createCoreGameAdapter({ engine, now: () => 0 });
   const hud = new GameHudModel(adapter, { autoStart: false, now: () => 0 });
@@ -62,7 +73,7 @@ function setup(initialLevel: AiTurnLevel = 3) {
     hud,
     ai,
     level: () => level.value,
-    timeMs: () => 77,
+    timeMs: () => requestedTimeMs,
     logger,
     onMoveCommitted,
   });
@@ -79,14 +90,17 @@ function firstHumanMove(hud: GameHudModel) {
 }
 
 describe('AiTurnController', () => {
-  it('plays one Black move through GameHudModel and the canonical session', async () => {
+  it('publishes thinking before yielding, then plays one canonical Black move', async () => {
     const harness = setup(5);
     const human = firstHumanMove(harness.hud);
     const aiMove = harness.hud.legalMoves()[0];
 
     harness.controller.notifyHumanMove(human);
-    expect(harness.ai.calls).toHaveLength(1);
     expect(harness.controller.state.thinking).toBe(true);
+    expect(harness.ai.calls).toHaveLength(0);
+
+    await nextTask();
+    expect(harness.ai.calls).toHaveLength(1);
     expect(harness.ai.calls[0].options).toMatchObject({ level: 5, timeMs: 77 });
 
     harness.ai.resolveNext(aiMove);
@@ -105,12 +119,23 @@ describe('AiTurnController', () => {
     expect(harness.onMoveCommitted).toHaveBeenCalledTimes(1);
   });
 
+  it('caps a difficult level search budget before calling SimpleAi', async () => {
+    const harness = setup(5, 10_000);
+    harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+    await nextTask();
+
+    expect(harness.ai.calls).toHaveLength(1);
+    expect(harness.ai.calls[0].options.timeMs).toBe(AI_TURN_MAX_TIME_MS);
+    expect(AI_TURN_MAX_TIME_MS).toBe(600);
+  });
+
   it('ignores repeated notifications and never runs two requests for one Black turn', async () => {
     const harness = setup();
     const human = firstHumanMove(harness.hud);
     harness.controller.notifyHumanMove(human);
     harness.controller.notifyHumanMove(human);
     harness.controller.requestIfReady();
+    await nextTask();
 
     expect(harness.ai.calls).toHaveLength(1);
     harness.ai.resolveNext(harness.hud.legalMoves()[0]);
@@ -126,6 +151,7 @@ describe('AiTurnController', () => {
     const human = firstHumanMove(harness.hud);
     const staleMove = harness.hud.legalMoves()[0];
     harness.controller.notifyHumanMove(human);
+    await nextTask();
 
     harness.controller.cancel('restart');
     expect(harness.hud.execute('restart')).toBe(true);
@@ -140,6 +166,7 @@ describe('AiTurnController', () => {
   it('invalidates an in-flight request before undo so the old result cannot be written back', async () => {
     const harness = setup();
     harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+    await nextTask();
     harness.ai.resolveNext({ from: 6, to: 26 });
     await settle();
 
@@ -149,6 +176,7 @@ describe('AiTurnController', () => {
       throw new Error('expected second human move to be accepted');
     }
     harness.controller.notifyHumanMove(secondHuman);
+    await nextTask();
     expect(harness.controller.state.thinking).toBe(true);
     harness.controller.cancel('undo');
     expect(harness.hud.undoThree()).toBe(true);
@@ -164,6 +192,7 @@ describe('AiTurnController', () => {
   it('recovers from an AI rejection and can retry without leaving the HUD stuck', async () => {
     const harness = setup();
     harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+    await nextTask();
     harness.ai.rejectNext(new Error('backend unavailable'));
     await settle();
 
@@ -176,6 +205,7 @@ describe('AiTurnController', () => {
     );
 
     harness.controller.retry();
+    await nextTask();
     expect(harness.controller.state.thinking).toBe(true);
     harness.ai.resolveNext(harness.hud.legalMoves()[0]);
     await settle();
@@ -186,6 +216,7 @@ describe('AiTurnController', () => {
   it('rejects an illegal AI move and keeps the current position recoverable', async () => {
     const harness = setup();
     harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+    await nextTask();
     harness.ai.resolveNext({ from: -1, to: 999 });
     await settle();
 
@@ -205,5 +236,40 @@ describe('AiTurnController', () => {
 
     expect(harness.ai.calls).toHaveLength(0);
     expect(harness.controller.state.thinking).toBe(false);
+  });
+
+  it('uses the shared fallback controller when globalThis.AbortController is absent', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'AbortController');
+    expect(Reflect.deleteProperty(globalThis, 'AbortController')).toBe(true);
+    try {
+      const harness = setup();
+      harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+      expect(harness.controller.state.thinking).toBe(true);
+      await nextTask();
+      expect(harness.ai.calls).toHaveLength(1);
+      const signal = harness.ai.calls[0].options.signal;
+      expect(signal?.aborted).toBe(false);
+
+      harness.controller.cancel('undo');
+      expect(signal?.aborted).toBe(true);
+      harness.ai.resolveNext({ from: 6, to: 26 });
+      await settle();
+      expect(harness.hud.state.moveCount).toBe(1);
+      expect(harness.controller.state.thinking).toBe(false);
+
+      harness.hud.start({ mode: 'pve', level: 3 });
+      harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
+      await nextTask();
+      const exitSignal = harness.ai.calls[1].options.signal;
+      harness.controller.dispose();
+      expect(exitSignal?.aborted).toBe(true);
+      harness.ai.resolveNext({ from: 6, to: 26 });
+      await settle();
+      expect(harness.hud.state.moveCount).toBe(1);
+    } finally {
+      if (descriptor !== undefined) {
+        Object.defineProperty(globalThis, 'AbortController', descriptor);
+      }
+    }
   });
 });

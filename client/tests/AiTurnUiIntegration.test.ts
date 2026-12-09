@@ -3,6 +3,7 @@ import type { Node as CocosNode } from 'cc';
 
 vi.mock('cc', async () => await import('./fixtures/fake-cocos'));
 
+import { SimpleAi } from '../assets/scripts/ai/simple-ai';
 import { FakeRuleEngine } from '../assets/scripts/core/rule-engine';
 import type { AiEngine, AiOptions, Move, Position } from '../assets/scripts/core/types';
 import { DurableSaveStore } from '../assets/scripts/data/save-store';
@@ -53,7 +54,14 @@ class DeferredAi implements AiEngine {
   }
 }
 
+async function nextTask(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 async function settle(): Promise<void> {
+  await nextTask();
   for (let index = 0; index < 4; index += 1) {
     await Promise.resolve();
   }
@@ -77,20 +85,22 @@ function setup(level: AiDifficulty = 3) {
 describe('GameShell AI turn integration', () => {
   beforeEach(() => resetFakeCocosStats());
 
-  it('locks the board and shows the selected difficulty while AI is thinking', async () => {
+  it('locks the board and shows the selected difficulty before AI starts', async () => {
     const harness = setup(4);
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
 
-    expect(harness.ai.calls).toHaveLength(1);
-    expect(harness.ai.calls[0].options.level).toBe(4);
     expect(harness.shell.aiTurn.state.thinking).toBe(true);
     expect(harness.shell.board.interactionEnabled).toBe(false);
     expect(harness.shell.subtitleText).toContain('AI 思考中');
     expect(harness.shell.subtitleText).toContain(AI_DIFFICULTY_LABELS[4]);
+    expect(harness.ai.calls).toHaveLength(0);
 
     const savedDuringThinking = new DurableSaveStore({ storage: harness.storage }).latest();
     expect(savedDuringThinking?.moves).toEqual([{ from: 64, to: 46 }]);
 
+    await nextTask();
+    expect(harness.ai.calls).toHaveLength(1);
+    expect(harness.ai.calls[0].options.level).toBe(4);
     harness.ai.resolveNext(harness.shell.hud.legalMoves()[0]);
     await settle();
 
@@ -108,11 +118,13 @@ describe('GameShell AI turn integration', () => {
   it('cancels an in-flight request through the real HUD undo command', async () => {
     const harness = setup();
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    await nextTask();
     harness.ai.resolveNext({ from: 6, to: 26 });
     await settle();
 
     expect(harness.shell.playMove({ from: 46, to: 52 }).ok).toBe(true);
     expect(harness.shell.aiTurn.state.thinking).toBe(true);
+    await nextTask();
     expect(harness.shell.executeGameCommand('undo-three')).toBe(true);
     expect(harness.shell.hud.state.moveCount).toBe(0);
 
@@ -128,6 +140,7 @@ describe('GameShell AI turn integration', () => {
   it('cancels an in-flight request through the real HUD restart command', async () => {
     const harness = setup();
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    await nextTask();
     const staleMove = harness.shell.hud.legalMoves()[0];
 
     expect(harness.shell.executeGameCommand('restart')).toBe(true);
@@ -143,6 +156,7 @@ describe('GameShell AI turn integration', () => {
   it('cancels on return to the menu and ignores the stale result', async () => {
     const harness = setup();
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    await nextTask();
     const staleMove = harness.shell.hud.legalMoves()[0];
 
     harness.shell.app.backToMenu();
@@ -156,30 +170,34 @@ describe('GameShell AI turn integration', () => {
     harness.shell.dispose();
   });
 
-  it('shows a recoverable failure state, unlocks the board, and retries through the shell', async () => {
+  it('keeps the board locked after AI failure until restart recovers it', async () => {
     const harness = setup(2);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    await nextTask();
     harness.ai.rejectNext(new Error('transport closed'));
     await settle();
 
     expect(harness.shell.aiTurn.state.thinking).toBe(false);
+    expect(harness.shell.aiTurn.state.error).toContain('transport closed');
     expect(harness.shell.subtitleText).toContain('AI 走棋失败');
-    expect(harness.shell.board.interactionEnabled).toBe(true);
-
-    harness.shell.aiTurn.retry();
     expect(harness.shell.board.interactionEnabled).toBe(false);
-    harness.ai.resolveNext(harness.shell.hud.legalMoves()[0]);
-    await settle();
+    expect(harness.ai.calls).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith('[AiTurnController] transport closed');
 
+    expect(harness.shell.executeGameCommand('restart')).toBe(true);
     expect(harness.shell.aiTurn.state.error).toBeNull();
-    expect(harness.shell.hud.state.moveCount).toBe(2);
     expect(harness.shell.board.interactionEnabled).toBe(true);
+    expect(harness.shell.hud.state.moveCount).toBe(0);
+    expect(harness.ai.calls).toHaveLength(1);
     harness.shell.dispose();
+    warn.mockRestore();
   });
 
   it('invalidates on dispose and releases the injected AI engine', async () => {
     const harness = setup();
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    await nextTask();
     const staleMove = harness.shell.hud.legalMoves()[0];
 
     harness.shell.dispose();
@@ -188,5 +206,42 @@ describe('GameShell AI turn integration', () => {
     await settle();
 
     expect(harness.shell.hud.state.moveCount).toBe(1);
+  });
+
+  it('plays a real level-1 SimpleAi fallback through the GameShell session path', async () => {
+    const storage = new MemoryKeyValueStorage();
+    const adapter = createCoreGameAdapter({ engine: new FakeRuleEngine(), now: () => 0 });
+    const ai = new SimpleAi(new FakeRuleEngine(), { random: () => 0.5 });
+    const shell = new GameShell(
+      new Node('Canvas') as unknown as CocosNode,
+      adapter,
+      storage,
+      { ai },
+    );
+    shell.app.settings.setAiDifficulty(1);
+    expect(shell.app.enterMode('pve')).toBe(true);
+
+    const startedAt = performance.now();
+    expect(shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
+    expect(shell.aiTurn.state.thinking).toBe(true);
+    expect(shell.board.interactionEnabled).toBe(false);
+
+    await vi.waitFor(
+      () => {
+        expect(shell.hud.state.moveCount).toBe(2);
+      },
+      { timeout: 1_200, interval: 10 },
+    );
+    const elapsedMs = performance.now() - startedAt;
+
+    const snapshot = adapter.snapshot();
+    expect(snapshot.moves).toHaveLength(2);
+    expect(shell.hud.state.moves[1]?.side).toBe(1);
+    expect(shell.hud.state.position.fen).toBe(snapshot.position.fen);
+    expect(ai.processId).toBeNull();
+    expect(elapsedMs).toBeLessThan(900);
+
+    shell.dispose();
+    await ai.whenClosed();
   });
 });
