@@ -35,6 +35,7 @@ import {
 import { GameHudView } from './shell/GameHudView';
 import { MainMenuView } from './shell/MainMenuView';
 import { ModeGateView } from './shell/ModeGateView';
+import { resolveReplayChrome } from './shell/ReplayChromeModel';
 import { ReplayTimelineModel, type ReplayTimelineState } from './shell/ReplayTimelineModel';
 import {
   inspectReplaySave,
@@ -488,6 +489,7 @@ export class GameShell {
 
   private renderApp(state: FrontendAppState): void {
     const endgame = this.flow.state;
+    const replayChrome = resolveReplayChrome(state.route, this.replayModeValue);
     const endgamePlaying =
       endgame.phase === 'playing' ||
       endgame.phase === 'challenge-failed' ||
@@ -499,6 +501,7 @@ export class GameShell {
       (state.route === 'replay' && this.replayModeValue);
 
     this.gameScreen.active = showGame;
+    this.gameBackNode.active = replayChrome.gameScreenBackActive;
     this.menuView.node.active = state.route === 'menu';
     this.settingsView.node.active = state.route === 'settings';
     this.listView.node.active = state.route === 'endgame' && !endgamePlaying;
@@ -508,7 +511,7 @@ export class GameShell {
         endgame.phase === 'cleared' ||
         endgame.phase === 'start-failed');
     this.gateView.node.active = state.route === 'replay' && !this.replayModeValue;
-    this.replayView.node.active = state.route === 'replay' && this.replayModeValue;
+    this.replayView.node.active = replayChrome.replayViewActive;
     this.hudView.node.active = showGame && !this.replayModeValue;
 
     const boardInteractive =
