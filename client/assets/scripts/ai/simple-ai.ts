@@ -107,8 +107,10 @@ export class SimpleAi implements AiEngine {
   private readonly engine: RuleEngine;
   private readonly pikafishOptions: SimpleAiOptions;
   private readonly random: () => number;
+  private readonly shutdownController = new AbortController();
   private pikafish: PikafishEngine | null = null;
   private initPromise: Promise<void> | null = null;
+  private pendingBestMoves = new Set<Promise<void>>();
   private disposed = false;
 
   constructor(engine: RuleEngine = new FakeRuleEngine(), options: SimpleAiOptions = {}) {
@@ -118,17 +120,28 @@ export class SimpleAi implements AiEngine {
   }
 
   async init(): Promise<void> {
-    await this.ensureInitialized();
+    await this.raceWithShutdown(() => this.ensureInitialized());
   }
 
-  async bestMove(p: Position, o: AiOptions): Promise<Move> {
+  bestMove(p: Position, o: AiOptions): Promise<Move> {
+    const result = this.runBestMove(p, o);
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pendingBestMoves.add(settled);
+    void settled.then(() => this.pendingBestMoves.delete(settled));
+    return result;
+  }
+
+  private async runBestMove(p: Position, o: AiOptions): Promise<Move> {
     if (o.signal !== undefined && o.signal.aborted) {
       throw makeAbortError();
     }
     if (this.disposed) {
       throw new Error('AI engine has been disposed');
     }
-    await this.ensureInitialized(o.signal);
+    await this.raceWithShutdown(() => this.ensureInitialized(o.signal));
     if (o.signal !== undefined && o.signal.aborted) {
       throw makeAbortError();
     }
@@ -180,6 +193,7 @@ export class SimpleAi implements AiEngine {
       return;
     }
     this.disposed = true;
+    this.shutdownController.abort();
     this.pikafish?.dispose();
   }
 
@@ -188,9 +202,13 @@ export class SimpleAi implements AiEngine {
     return this.pikafish?.processId ?? null;
   }
 
-  /** Allows hosts/tests to await the process reaping that dispose() starts. */
-  whenClosed(): Promise<void> {
-    return this.pikafish?.whenClosed() ?? Promise.resolve();
+  /** Waits for all entered bestMove calls, then the backend close barrier. */
+  async whenClosed(): Promise<void> {
+    const pendingBestMoves = Array.from(this.pendingBestMoves);
+    if (pendingBestMoves.length > 0) {
+      await Promise.all(pendingBestMoves);
+    }
+    await (this.pikafish?.whenClosed() ?? Promise.resolve());
   }
 
   private async ensureInitialized(signal?: AbortSignal): Promise<void> {
@@ -223,6 +241,44 @@ export class SimpleAi implements AiEngine {
         this.initPromise = null;
       }
     }
+  }
+
+  private raceWithShutdown<T>(start: () => Promise<T>): Promise<T> {
+    const signal = this.shutdownController.signal;
+    if (signal.aborted) {
+      return Promise.reject(new Error('AI engine has been disposed'));
+    }
+    const operation = start();
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const cleanup = (): void => signal.removeEventListener('abort', onAbort);
+      const finish = (): boolean => {
+        if (settled) {
+          return false;
+        }
+        settled = true;
+        cleanup();
+        return true;
+      };
+      const onAbort = (): void => {
+        if (finish()) {
+          reject(new Error('AI engine has been disposed'));
+        }
+      };
+      operation.then(
+        (value) => {
+          if (finish()) {
+            resolve(value);
+          }
+        },
+        (error) => {
+          if (finish()) {
+            reject(error);
+          }
+        },
+      );
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   private randomLegalMove(legalMoves: readonly Move[], randomPool: number): Move {

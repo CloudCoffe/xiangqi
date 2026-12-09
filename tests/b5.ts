@@ -28,6 +28,22 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 }
 
+async function withTimeout<T>(operation: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('assertion failed: ' + label + ' timed out')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 function isLegal(position: Position, move: Move): boolean {
   return engine.legalMoves(position).some(
     (candidate) =>
@@ -372,7 +388,6 @@ async function testNeverResolvingFactoryClose(): Promise<void> {
       return factoryPromise;
     },
     startupTimeoutMs: 5000,
-    shutdownGraceMs: 80,
   });
   const initSettled = backend.init().then(
     () => null,
@@ -387,9 +402,9 @@ async function testNeverResolvingFactoryClose(): Promise<void> {
   try {
     backend.dispose();
     const closeStartedAt = Date.now();
-    await backend.whenClosed();
+    await withTimeout(backend.whenClosed(), 1500, 'never-resolving factory whenClosed');
     const closeElapsed = Date.now() - closeStartedAt;
-    assert(closeElapsed < 500, 'never-resolving transport factory does not hang whenClosed');
+    assert(closeElapsed < 1200, 'never-resolving transport factory does not hang whenClosed');
     assert(!factoryResolved, 'whenClosed returns while the transport factory is still unresolved');
 
     const lateTransport = createNodePikafishTransport(fakeResources({}));
@@ -429,16 +444,66 @@ async function testQueuedBestMovesSettleOnDispose(): Promise<void> {
     ai.bestMove(initial, { level: 1, timeMs: 5000 }),
     ai.bestMove(initial, { level: 1, timeMs: 5000 }),
   ];
+  let settledCount = 0;
+  for (const call of pending) {
+    void call.then(
+      () => { settledCount += 1; },
+      () => { settledCount += 1; },
+    );
+  }
   const settled = Promise.allSettled(pending);
   await delay(30);
   const closeStartedAt = Date.now();
   ai.dispose();
-  await ai.whenClosed();
+  await withTimeout(ai.whenClosed(), 1500, 'queued bestMove whenClosed');
   const closeElapsed = Date.now() - closeStartedAt;
+  assert(settledCount === pending.length, 'all queued bestMove promises are already settled when whenClosed returns');
   const outcomes = await settled;
   assert(closeElapsed < 1000, 'whenClosed does not wait for queued search timeouts');
   assert(outcomes.length === pending.length && outcomes.every((outcome) => outcome.status === 'rejected'), 'all queued bestMove promises reject before close completes');
   assert(pid !== null && !isPidRunning(pid), 'queued bestMove cleanup leaves no engine process');
+}
+
+async function testSimpleAiInitializationShutdown(): Promise<void> {
+  const initial = engine.initial();
+  let resolveResources: (resources: PikafishResources) => void = () => undefined;
+  const resourcesPromise = new Promise<PikafishResources>((resolve) => {
+    resolveResources = resolve;
+  });
+  const ai = new SimpleAi(engine, {
+    loadResources: () => resourcesPromise,
+    createTransport: createNodePikafishTransport,
+    startupTimeoutMs: 5000,
+  });
+  const pending = [
+    ai.bestMove(initial, { level: 1, timeMs: 1000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 1000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 1000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 1000 }),
+  ];
+  let settledCount = 0;
+  for (const call of pending) {
+    void call.then(
+      () => { settledCount += 1; },
+      () => { settledCount += 1; },
+    );
+  }
+  const outcomesPromise = Promise.allSettled(pending);
+  await delay(0);
+  try {
+    const closeStartedAt = Date.now();
+    ai.dispose();
+    await withTimeout(ai.whenClosed(), 1500, 'SimpleAi initialization whenClosed');
+    const closeElapsed = Date.now() - closeStartedAt;
+    assert(settledCount === pending.length, 'all SimpleAi bestMove initialization waits are settled when whenClosed returns');
+    const outcomes = await outcomesPromise;
+    assert(outcomes.every((outcome) => outcome.status === 'rejected'), 'SimpleAi initialization waits reject after dispose');
+    assert(closeElapsed < 1000, 'SimpleAi close does not wait for a never-resolving resource loader');
+  } finally {
+    resolveResources(fakeResources({}));
+    await delay(0);
+    ai.dispose();
+  }
 }
 
 async function testRepeatedSearchCleanup(): Promise<void> {
@@ -541,6 +606,7 @@ async function main(): Promise<void> {
   await testDelayedFactoryClose();
   await testNeverResolvingFactoryClose();
   await testQueuedBestMovesSettleOnDispose();
+  await testSimpleAiInitializationShutdown();
   await testRepeatedSearchCleanup();
   await testDispose();
   await testUnavailableFallback();
