@@ -9,6 +9,7 @@ import { GameShell } from '../assets/scripts/ui/GameShell';
 import { createCoreGameAdapter } from '../assets/scripts/ui/shell/CoreGameAdapter';
 import { GameHudModel } from '../assets/scripts/ui/shell/GameHudModel';
 import { GameHudView } from '../assets/scripts/ui/shell/GameHudView';
+import { MemoryKeyValueStorage } from '../assets/scripts/ui/shell/AppSettingsModel';
 import { F3_CHECKMATE_SEQUENCE } from './fixtures/f3-checkmate-sequence';
 import {
   Graphics,
@@ -54,7 +55,12 @@ describe('F7 Cocos runtime cost instrumentation', () => {
   it('synchronizes a shell move exactly once without rebuilding the board', () => {
     const model = adapter();
     const canvas = new Node('Canvas') as unknown as CocosNode;
-    const shell = new GameShell(canvas, model);
+    const shell = new GameShell(
+      canvas,
+      model,
+      new MemoryKeyValueStorage(),
+      { autoAi: false },
+    );
     expect(shell.app.enterMode('pve')).toBe(true);
 
     const nodesAfterBuild = Node.created;
@@ -67,6 +73,7 @@ describe('F7 Cocos runtime cost instrumentation', () => {
     expect(stats.pieceSyncs).toBe(before.pieceSyncs + 1);
     expect(stats.pieceMoves).toBe(before.pieceMoves + 1);
     expect(Node.created).toBe(nodesAfterBuild);
+    shell.dispose();
   });
 
   it('does not redraw stable HUD buttons or labels on an identical render', () => {

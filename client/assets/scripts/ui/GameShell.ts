@@ -16,12 +16,14 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { Move, SaveGame, SaveStore } from '../core/types';
+import type { AiEngine, Move, SaveGame, SaveStore } from '../core/types';
+import { SimpleAi } from '../ai/simple-ai';
 import { defaultEndgameCatalog } from '../data/endgames';
 import { DurableSaveStore } from '../data/save-store';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import { AI_DIFFICULTY_LABELS, type KeyValueStorage } from './shell/AppSettingsModel';
+import { AiTurnController } from './shell/AiTurnController';
 import type { CoreGameAdapter, CoreMoveOutcome } from './shell/CoreGameAdapter';
 import { createCoreGameAdapter } from './shell/CoreGameAdapter';
 import { EndgameFlowModel, type EndgameFlowState } from './shell/EndgameFlowModel';
@@ -33,6 +35,7 @@ import {
   type GameModeId,
 } from './shell/FrontendAppModel';
 import { GameHudView } from './shell/GameHudView';
+import type { GameHudCommand } from './shell/GameHudModel';
 import { MainMenuView } from './shell/MainMenuView';
 import { ModeGateView } from './shell/ModeGateView';
 import { resolveReplayChrome } from './shell/ReplayChromeModel';
@@ -98,6 +101,13 @@ function createLabel(
   return label;
 }
 
+export interface GameShellOptions {
+  /** Disable for deterministic non-PvE tests. */
+  readonly autoAi?: boolean;
+  /** Inject a test or platform-specific frozen AiEngine implementation. */
+  readonly ai?: AiEngine;
+}
+
 export class GameShell {
   readonly root: Node;
   readonly board: BoardView;
@@ -105,6 +115,8 @@ export class GameShell {
   readonly app: FrontendAppModel;
   readonly adapter: CoreGameAdapter;
   readonly flow: EndgameFlowModel;
+  readonly aiTurn: AiTurnController;
+  private readonly aiEngine: AiEngine;
   private readonly saveStore: SaveStore;
   private replayAvailabilityValue: ReplaySaveAvailability;
   private readonly background: Graphics;
@@ -137,6 +149,7 @@ export class GameShell {
     canvas: Node,
     adapter?: CoreGameAdapter,
     storage: KeyValueStorage = createRuntimeStorage(),
+    options: GameShellOptions = {},
   ) {
     const endgameCatalog = defaultEndgameCatalog();
     this.adapter = adapter ?? createCoreGameAdapter({ endgames: endgameCatalog });
@@ -164,6 +177,18 @@ export class GameShell {
       },
     });
     this.hud = this.app.hud;
+    this.aiEngine = options.ai ?? new SimpleAi();
+    this.aiTurn = new AiTurnController({
+      hud: this.hud,
+      ai: this.aiEngine,
+      level: () => this.app.settings.state.aiDifficulty,
+      enabled: options.autoAi ?? true,
+      onMoveCommitted: (outcome) => {
+        if (outcome.ok) {
+          this.persistPveReplaySave();
+        }
+      },
+    });
     this.flow = new EndgameFlowModel({
       loadCatalog: async () => endgameCatalog,
       storage,
@@ -207,7 +232,12 @@ export class GameShell {
     });
     this.gameBackNode.on(Node.EventType.TOUCH_END, () => this.handleBack());
 
-    this.hudView = new GameHudView(this.gameScreen, this.hud, () => this.handleBack());
+    this.hudView = new GameHudView(
+      this.gameScreen,
+      this.hud,
+      () => this.handleBack(),
+      (command) => this.executeGameCommand(command),
+    );
     this.unsubscribeHud = this.hud.subscribe((state) => {
       if (!this.replayModeValue && state.position.fen !== this.renderedFen) {
         this.board.setPosition(state.position);
@@ -218,6 +248,7 @@ export class GameShell {
     });
     this.renderedFen = this.hud.state.position.fen;
     this.hudView.render(this.hud.state);
+    this.aiTurn.subscribe(() => this.syncAiTurnUi());
 
     this.menuView = new MainMenuView(
       this.root,
@@ -248,7 +279,7 @@ export class GameShell {
       this.applyBoardSettings(state.settings.boardFlipped);
       this.menuView.render(state.modes, state.settings);
       this.settingsView.render(state.settings);
-      this.updateGameSubtitle(state.settings.aiDifficulty);
+      this.syncAiTurnUi();
     });
     this.unsubscribeFlow = this.flow.subscribe((state) => this.renderEndgame(state));
 
@@ -261,12 +292,18 @@ export class GameShell {
     return this.replayModeValue;
   }
 
+  /** Current subtitle text, exposed as the AI-thinking acceptance seam. */
+  get subtitleText(): string {
+    return this.subtitle.string;
+  }
+
   /**
    * F5 seam. PvE recordings start from the canonical initial Position and use
    * the frozen Replay contract. Endgame recordings are refused because SaveGame
    * has no starting Position field.
    */
   openReplay(record: SaveGame): ReplayTimelineState | null {
+    this.aiTurn.cancel('replay');
     const availability = inspectReplaySave(record, this.adapter);
     if (!availability.available) {
       this.flow.openReplay(record, () => undefined);
@@ -318,8 +355,11 @@ export class GameShell {
 
   /** F2/F3 seam: every live move advances the canonical HUD/session once. */
   playMove(move: Move): CoreMoveOutcome {
+    const pveHumanTurn = this.app.route !== 'pve' || this.hud.state.sideToMove === 0;
     const canPlay =
       !this.replayModeValue &&
+      !this.aiTurn.state.thinking &&
+      pveHumanTurn &&
       (this.app.route === 'pve' ||
         (this.app.route === 'endgame' && this.flow.state.phase === 'playing'));
     if (!canPlay) {
@@ -339,8 +379,30 @@ export class GameShell {
     const result = this.hud.playMove(move);
     if (result.ok) {
       this.persistPveReplaySave();
+      if (this.app.route === 'pve') {
+        this.aiTurn.notifyHumanMove(result);
+      }
     }
     return result;
+  }
+
+  /** HUD command seam; every control invalidates any in-flight AI request first. */
+  executeGameCommand(command: GameHudCommand): boolean {
+    const reason =
+      command === 'undo-three'
+        ? 'undo'
+        : command === 'resign'
+          ? 'resign'
+          : command === 'restart'
+            ? 'restart'
+            : 'draw-offer';
+    this.aiTurn.cancel(reason);
+    const executed = this.hud.execute(command);
+    if (executed && command === 'decline-draw') {
+      this.aiTurn.requestIfReady();
+    }
+    this.syncAiTurnUi();
+    return executed;
   }
 
   tick(): void {
@@ -354,6 +416,8 @@ export class GameShell {
   }
 
   dispose(): void {
+    this.aiTurn.dispose();
+    this.aiEngine.dispose();
     this.unsubscribeHud?.();
     this.unsubscribeApp?.();
     this.unsubscribeSettings?.();
@@ -423,6 +487,9 @@ export class GameShell {
   }
 
   private selectMode(mode: GameModeId): void {
+    if (mode !== 'pve') {
+      this.aiTurn.cancel(mode === 'endgame' ? 'endgame' : 'replay');
+    }
     const entry = this.app.state.modes.find((candidate) => candidate.id === mode);
     if (entry === undefined || !entry.available) {
       return;
@@ -444,6 +511,7 @@ export class GameShell {
   }
 
   private handleBack(): void {
+    this.aiTurn.cancel(this.app.route === 'endgame' ? 'endgame' : 'menu');
     if (this.replayModeValue) {
       this.closeReplay();
       return;
@@ -458,15 +526,19 @@ export class GameShell {
   private renderEndgame(state: EndgameFlowState): void {
     this.listView.render(state, {
       selectLevel: (levelId) => {
+        this.aiTurn.cancel('endgame');
         this.flow.selectLevel(levelId);
       },
       startSelected: () => {
+        this.aiTurn.cancel('endgame');
         this.flow.startSelected();
       },
       retry: () => {
+        this.aiTurn.cancel('endgame');
         void this.flow.retry();
       },
       backToMenu: () => {
+        this.aiTurn.cancel('endgame');
         this.flow.backToList();
         this.app.backToMenu();
       },
@@ -478,9 +550,11 @@ export class GameShell {
     ) {
       this.resultView.render(state, {
         restart: () => {
+          this.aiTurn.cancel('restart');
           this.flow.restartChallenge();
         },
         backToList: () => {
+          this.aiTurn.cancel('endgame');
           this.flow.backToList();
         },
       });
@@ -490,6 +564,9 @@ export class GameShell {
   }
 
   private renderApp(state: FrontendAppState): void {
+    if (state.route !== 'pve' && (this.aiTurn.state.thinking || this.aiTurn.state.error !== null)) {
+      this.aiTurn.cancel('route-change');
+    }
     const endgame = this.flow.state;
     const replayChrome = resolveReplayChrome(state.route, this.replayModeValue);
     const endgamePlaying =
@@ -516,10 +593,7 @@ export class GameShell {
     this.replayView.node.active = replayChrome.replayViewActive;
     this.hudView.node.active = showGame && !this.replayModeValue;
 
-    const boardInteractive =
-      !this.replayModeValue &&
-      (state.route === 'pve' || (state.route === 'endgame' && endgame.phase === 'playing'));
-    this.board.setInteractionEnabled(boardInteractive);
+    this.applyBoardInteractionState();
 
     if (state.route === 'menu') {
       this.menuView.render(state.modes, state.settings);
@@ -586,8 +660,34 @@ export class GameShell {
     }
   }
 
+  private syncAiTurnUi(): void {
+    const state = this.app.state;
+    if (state.route === 'pve') {
+      this.updateGameSubtitle(state.settings.aiDifficulty);
+    }
+    this.applyBoardInteractionState();
+  }
+
+  private applyBoardInteractionState(): void {
+    const endgame = this.flow.state;
+    const interactive =
+      !this.replayModeValue &&
+      !this.aiTurn.state.thinking &&
+      (this.app.route === 'pve' ||
+        (this.app.route === 'endgame' && endgame.phase === 'playing'));
+    this.board.setInteractionEnabled(interactive);
+  }
+
   private updateGameSubtitle(difficulty: FrontendAppState['settings']['aiDifficulty']): void {
-    this.subtitle.string = `人机 · ${AI_DIFFICULTY_LABELS[difficulty]}难度`;
+    const difficultyText = AI_DIFFICULTY_LABELS[difficulty] + '难度';
+    const text = this.aiTurn.state.thinking
+      ? 'AI 思考中 · ' + difficultyText
+      : this.aiTurn.state.error !== null
+        ? 'AI 走棋失败 · ' + difficultyText + ' · 可悔棋或重开'
+        : '人机 · ' + difficultyText;
+    if (this.subtitle.string !== text) {
+      this.subtitle.string = text;
+    }
   }
 }
 

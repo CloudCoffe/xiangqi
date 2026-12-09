@@ -9,6 +9,7 @@ import {
 } from 'cc';
 import {
   formatElapsedMs,
+  type GameHudCommand,
   type GameHudModel,
   type GameHudState,
 } from './GameHudModel';
@@ -142,7 +143,18 @@ export class GameHudView {
   private viewportWidth = 640;
   private viewportHeight = 1136;
 
-  constructor(parent: Node, model: GameHudModel, onReturnToMenu?: () => void) {
+  constructor(
+    parent: Node,
+    model: GameHudModel,
+    onReturnToMenu?: () => void,
+    onCommand?: (command: GameHudCommand) => boolean,
+  ) {
+    const execute = (command: GameHudCommand): boolean => {
+      if (onCommand !== undefined) {
+        return onCommand(command);
+      }
+      return model.execute(command);
+    };
     this.node = createNode(parent, 'F3Hud', 640, 1136);
     this.status = createLabel(this.node, 'TurnStatus', '红方行棋', 22, GOLD, 560, 32);
     this.meta = createLabel(this.node, 'HudMeta', '步数 0 · 用时 00:00', 17, MUTED, 560, 26);
@@ -154,13 +166,13 @@ export class GameHudView {
     this.notation.lineHeight = 14;
 
     this.undoButton = createButton(this.node, 'UndoThreeButton', '悔棋 3 步', () => {
-      model.execute('undo-three');
+      execute('undo-three');
     });
     this.resignButton = createButton(this.node, 'ResignButton', '认输', () => {
-      model.execute('resign');
+      execute('resign');
     });
     this.drawButton = createButton(this.node, 'OfferDrawButton', '求和', () => {
-      model.execute('offer-draw');
+      execute('offer-draw');
     });
 
     this.overlay = createNode(this.node, 'SettlementOverlay', 640, 1136);
@@ -170,13 +182,13 @@ export class GameHudView {
     this.overlayTitle = createLabel(this.modal, 'SettlementTitle', '对局结束', 34, GOLD, 420, 50);
     this.overlayDetail = createLabel(this.modal, 'SettlementDetail', '', 20, TEXT, 420, 34);
     this.acceptDrawNode = createButton(this.modal, 'AcceptDrawButton', '同意和棋', () => {
-      model.execute('accept-draw');
+      execute('accept-draw');
     }, 158).node;
     this.declineDrawNode = createButton(this.modal, 'DeclineDrawButton', '继续对局', () => {
-      model.execute('decline-draw');
+      execute('decline-draw');
     }, 158).node;
     this.restartNode = createButton(this.modal, 'RestartButton', '再来一局', () => {
-      model.execute('restart');
+      execute('restart');
     }, 140).node;
     this.returnToMenuAvailable = onReturnToMenu !== undefined;
     this.returnToMenuNode = createButton(this.modal, 'ReturnToMenuButton', '主菜单', () => {
