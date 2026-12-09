@@ -4,8 +4,8 @@
  * Pikafish is used when the host supplies resources and a UCI transport. The
  * public AiEngine methods stay exactly as frozen in core/types.ts. Any missing
  * resource, startup failure, search timeout or invalid engine move falls back
- * to a random legal move; only an AbortSignal rejection is propagated without a
- * fallback.
+ * to a deadline-bounded local search; only an AbortSignal rejection is
+ * propagated without a fallback.
  */
 import type { AiEngine, AiOptions, Move, Position, RuleEngine } from '../core/types';
 import { FakeRuleEngine } from '../core/rule-engine';
@@ -18,21 +18,24 @@ import type {
   PikafishResourceLoader,
   PikafishTransportFactory,
 } from './uci-transport';
+import { selectFallbackMove } from './fallback-search';
+import { createAbortController } from './abort-controller';
 
 export interface AiDifficultyProfile {
   level: 1 | 2 | 3 | 4 | 5;
   timeMs: number;
   depth: number;
+  fallbackDepth: number;
   randomPool: number;
 }
 
 /** Five progressively stronger and slower fallback profiles. */
 export const AI_DIFFICULTIES: Readonly<Record<1 | 2 | 3 | 4 | 5, AiDifficultyProfile>> = {
-  1: { level: 1, timeMs: 300, depth: 1, randomPool: 12 },
-  2: { level: 2, timeMs: 600, depth: 4, randomPool: 8 },
-  3: { level: 3, timeMs: 1200, depth: 8, randomPool: 5 },
-  4: { level: 4, timeMs: 2000, depth: 12, randomPool: 3 },
-  5: { level: 5, timeMs: 3000, depth: 20, randomPool: 1 },
+  1: { level: 1, timeMs: 300, depth: 1, fallbackDepth: 1, randomPool: 12 },
+  2: { level: 2, timeMs: 600, depth: 4, fallbackDepth: 2, randomPool: 8 },
+  3: { level: 3, timeMs: 1200, depth: 8, fallbackDepth: 3, randomPool: 5 },
+  4: { level: 4, timeMs: 2000, depth: 12, fallbackDepth: 4, randomPool: 3 },
+  5: { level: 5, timeMs: 3000, depth: 20, fallbackDepth: 5, randomPool: 1 },
 };
 
 export function difficultyProfile(level: 1 | 2 | 3 | 4 | 5): AiDifficultyProfile {
@@ -99,15 +102,15 @@ function matchingLegalMove(candidate: Move, legalMoves: readonly Move[]): Move |
 }
 
 /**
- * Default AI implementation. With no injected Pikafish factory it behaves as a
- * valid random legal-move engine, which also makes tests and offline startup
- * deterministic and non-blocking.
+ * Default AI implementation. With no injected Pikafish factory it ranks legal
+ * moves and searches within the caller's time budget, so offline play still
+ * has five meaningfully different difficulty levels.
  */
 export class SimpleAi implements AiEngine {
   private readonly engine: RuleEngine;
   private readonly pikafishOptions: SimpleAiOptions;
   private readonly random: () => number;
-  private readonly shutdownController = new AbortController();
+  private readonly shutdownController = createAbortController();
   private pikafish: PikafishEngine | null = null;
   private initPromise: Promise<void> | null = null;
   private pendingBestMoves = new Set<Promise<void>>();
@@ -141,7 +144,16 @@ export class SimpleAi implements AiEngine {
     if (this.disposed) {
       throw new Error('AI engine has been disposed');
     }
-    await this.raceWithShutdown(() => this.ensureInitialized(o.signal));
+
+    const profile = difficultyProfile(o.level);
+    const startedAt = Date.now();
+    const requestedMs = Number.isFinite(o.timeMs)
+      ? Math.max(0, Math.floor(o.timeMs))
+      : (o.timeMs === Number.POSITIVE_INFINITY ? profile.timeMs : 0);
+    const timeMs = Math.min(profile.timeMs, requestedMs);
+    const deadline = startedAt + timeMs;
+
+    const initialized = await this.initializeForDecision(o.signal, Math.max(0, deadline - Date.now()));
     if (o.signal !== undefined && o.signal.aborted) {
       throw makeAbortError();
     }
@@ -154,12 +166,11 @@ export class SimpleAi implements AiEngine {
       throw new Error('no legal moves available');
     }
 
-    const profile = difficultyProfile(o.level);
-    const timeMs = Math.min(profile.timeMs, o.timeMs > 0 ? Math.floor(o.timeMs) : profile.timeMs);
-    const backend = this.pikafish;
-    if (backend !== null && backend.available) {
+    const backend = initialized ? this.pikafish : null;
+    const backendTimeMs = Math.max(0, deadline - Date.now());
+    if (backend !== null && backend.available && backendTimeMs > 0) {
       try {
-        const uci = await backend.bestMove(p.fen, timeMs, o.signal, profile.depth);
+        const uci = await backend.bestMove(p.fen, backendTimeMs, o.signal, profile.depth);
         if (o.signal !== undefined && o.signal.aborted) {
           throw makeAbortError();
         }
@@ -184,7 +195,19 @@ export class SimpleAi implements AiEngine {
       }
     }
 
-    return this.randomLegalMove(legalMoves, profile.randomPool);
+    const fallback = selectFallbackMove(this.engine, p, legalMoves, {
+      profile,
+      timeMs: Math.max(0, deadline - Date.now()),
+      random: this.random,
+      signal: o.signal,
+    });
+    if (o.signal !== undefined && o.signal.aborted) {
+      throw makeAbortError();
+    }
+    if (this.disposed) {
+      throw new Error('AI engine has been disposed');
+    }
+    return fallback.move;
   }
 
   /** Synchronous interface method; cleanup continues in the background. */
@@ -209,6 +232,63 @@ export class SimpleAi implements AiEngine {
       await Promise.all(pendingBestMoves);
     }
     await (this.pikafish?.whenClosed() ?? Promise.resolve());
+  }
+
+  private initializeForDecision(signal: AbortSignal | undefined, timeoutMs: number): Promise<boolean> {
+    if (timeoutMs <= 0) {
+      return Promise.resolve(false);
+    }
+    if (signal !== undefined && signal.aborted) {
+      return Promise.reject(makeAbortError());
+    }
+
+    const initialization = this.raceWithShutdown(() => this.ensureInitialized(signal));
+    return new Promise<boolean>((resolve, reject) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const cleanup = (): void => {
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const finish = (): boolean => {
+        if (settled) {
+          return false;
+        }
+        settled = true;
+        cleanup();
+        return true;
+      };
+      const succeed = (value: boolean): void => {
+        if (finish()) {
+          resolve(value);
+        }
+      };
+      const fail = (error: unknown): void => {
+        if (finish()) {
+          reject(error);
+        }
+      };
+      const onAbort = (): void => fail(makeAbortError());
+      initialization.then(
+        () => succeed(true),
+        (error) => {
+          if (isAbortError(error)) {
+            fail(error);
+            return;
+          }
+          if (this.disposed) {
+            fail(new Error('AI engine has been disposed'));
+            return;
+          }
+          // A failed or unavailable startup simply selects the local fallback.
+          succeed(false);
+        },
+      );
+      timer = setTimeout(() => succeed(false), timeoutMs);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   private async ensureInitialized(signal?: AbortSignal): Promise<void> {
@@ -281,11 +361,4 @@ export class SimpleAi implements AiEngine {
     });
   }
 
-  private randomLegalMove(legalMoves: readonly Move[], randomPool: number): Move {
-    const poolSize = Math.max(1, Math.min(legalMoves.length, Math.floor(randomPool)));
-    const raw = this.random();
-    const bounded = Number.isFinite(raw) ? Math.min(0.999999999, Math.max(0, raw)) : 0;
-    const index = Math.min(poolSize - 1, Math.floor(bounded * poolSize));
-    return cloneMove(legalMoves[index]);
-  }
 }
