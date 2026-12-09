@@ -12,7 +12,9 @@ const moves = (process.env.B5_UCI_MOVES || '')
   .filter((value) => value.length > 0);
 const mode = process.env.B5_UCI_MODE || 'respond';
 const delayMs = Number(process.env.B5_UCI_DELAY_MS || '5');
+const startupDelayMs = Number(process.env.B5_UCI_STARTUP_DELAY_MS || '0');
 let searchTimer = null;
+let startupTimer = null;
 let moveIndex = 0;
 
 function send(line) {
@@ -23,6 +25,13 @@ function clearSearch() {
   if (searchTimer !== null) {
     clearTimeout(searchTimer);
     searchTimer = null;
+  }
+}
+
+function clearStartup() {
+  if (startupTimer !== null) {
+    clearTimeout(startupTimer);
+    startupTimer = null;
   }
 }
 
@@ -48,10 +57,19 @@ function startSearch() {
 input.on('line', (rawLine) => {
   const line = rawLine.trim();
   if (line === 'uci') {
-    send('id name B5 Fake Pikafish');
-    send('id author xiangqi tests');
-    send('option name EvalFile type string default <empty>');
-    send('uciok');
+    const reply = () => {
+      startupTimer = null;
+      send('id name B5 Fake Pikafish');
+      send('id author xiangqi tests');
+      send('option name EvalFile type string default <empty>');
+      send('uciok');
+    };
+    clearStartup();
+    if (startupDelayMs > 0) {
+      startupTimer = setTimeout(reply, startupDelayMs);
+    } else {
+      reply();
+    }
     return;
   }
   if (line === 'isready') {
@@ -74,6 +92,7 @@ input.on('line', (rawLine) => {
   }
   if (line === 'quit') {
     clearSearch();
+    clearStartup();
     input.close();
     process.exit(0);
   }
@@ -81,5 +100,6 @@ input.on('line', (rawLine) => {
 
 process.on('SIGTERM', () => {
   clearSearch();
+  clearStartup();
   process.exit(0);
 });
