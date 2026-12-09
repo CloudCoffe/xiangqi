@@ -9,7 +9,7 @@ import {
   createNodePikafishTransport,
   loadNodePikafishResources,
 } from '../client/assets/scripts/ai/node-pikafish';
-import type { PikafishResources } from '../client/assets/scripts/ai/uci-transport';
+import type { PikafishResources, UciTransport } from '../client/assets/scripts/ai/uci-transport';
 import * as path from 'node:path';
 
 const engine = new FakeRuleEngine();
@@ -346,6 +346,101 @@ async function testDelayedFactoryClose(): Promise<void> {
   assert(latePid !== null && !isPidRunning(latePid), 'late factory process is terminated before whenClosed resolves');
 }
 
+async function waitForPidExit(pid: number, label: string): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    if (!isPidRunning(pid)) {
+      return;
+    }
+    await delay(10);
+  }
+  throw new Error('assertion failed: ' + label + ' process exits');
+}
+
+async function testNeverResolvingFactoryClose(): Promise<void> {
+  let resolveFactory: (transport: UciTransport) => void = () => undefined;
+  const factoryPromise = new Promise<UciTransport>((resolve) => {
+    resolveFactory = resolve;
+  });
+  let factoryStarted = false;
+  let factoryResolved = false;
+  let latePid: number | null = null;
+  const backend = new PikafishEngine({
+    loadResources: async () => fakeResources({}),
+    createTransport: async () => {
+      factoryStarted = true;
+      return factoryPromise;
+    },
+    startupTimeoutMs: 5000,
+    shutdownGraceMs: 80,
+  });
+  const initSettled = backend.init().then(
+    () => null,
+    (error: unknown) => error,
+  );
+  const factoryDeadline = Date.now() + 1000;
+  while (!factoryStarted && Date.now() < factoryDeadline) {
+    await delay(5);
+  }
+  assert(factoryStarted, 'never-resolving factory starts before dispose');
+
+  try {
+    backend.dispose();
+    const closeStartedAt = Date.now();
+    await backend.whenClosed();
+    const closeElapsed = Date.now() - closeStartedAt;
+    assert(closeElapsed < 500, 'never-resolving transport factory does not hang whenClosed');
+    assert(!factoryResolved, 'whenClosed returns while the transport factory is still unresolved');
+
+    const lateTransport = createNodePikafishTransport(fakeResources({}));
+    latePid = lateTransport.pid;
+    factoryResolved = true;
+    resolveFactory(lateTransport);
+    const initError = await initSettled;
+    assert(initError instanceof Error, 'late factory resolution observes the closed generation');
+
+    assert(latePid !== null, 'late factory created a process after whenClosed returned');
+    if (latePid !== null) {
+      await waitForPidExit(latePid, 'late factory');
+    }
+    assert(latePid !== null && !isPidRunning(latePid), 'late factory process is reclaimed after the closed generation resolves');
+  } finally {
+    if (latePid !== null) {
+      forceKill(latePid);
+    }
+  }
+}
+
+async function testQueuedBestMovesSettleOnDispose(): Promise<void> {
+  const initial = engine.initial();
+  const expected = engine.legalMoves(initial)[0];
+  const ai = makeAi(fakeResources({
+    B5_UCI_MODE: 'slow',
+    B5_UCI_DELAY_MS: '5000',
+    B5_UCI_MOVES: moveToUci(expected),
+  }));
+  await ai.init();
+  const pid = ai.processId;
+  assert(pid !== null, 'queued bestMove fixture exposes a process id');
+
+  const pending = [
+    ai.bestMove(initial, { level: 1, timeMs: 5000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 5000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 5000 }),
+    ai.bestMove(initial, { level: 1, timeMs: 5000 }),
+  ];
+  const settled = Promise.allSettled(pending);
+  await delay(30);
+  const closeStartedAt = Date.now();
+  ai.dispose();
+  await ai.whenClosed();
+  const closeElapsed = Date.now() - closeStartedAt;
+  const outcomes = await settled;
+  assert(closeElapsed < 1000, 'whenClosed does not wait for queued search timeouts');
+  assert(outcomes.length === pending.length && outcomes.every((outcome) => outcome.status === 'rejected'), 'all queued bestMove promises reject before close completes');
+  assert(pid !== null && !isPidRunning(pid), 'queued bestMove cleanup leaves no engine process');
+}
+
 async function testRepeatedSearchCleanup(): Promise<void> {
   const backend = new PikafishEngine({
     loadResources: async () => fakeResources({
@@ -444,6 +539,8 @@ async function main(): Promise<void> {
   await testStartupDeadlineRestart();
   await testResourceLoadTimeout();
   await testDelayedFactoryClose();
+  await testNeverResolvingFactoryClose();
+  await testQueuedBestMovesSettleOnDispose();
   await testRepeatedSearchCleanup();
   await testDispose();
   await testUnavailableFallback();
