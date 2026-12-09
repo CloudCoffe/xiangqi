@@ -201,12 +201,149 @@ async function testAbortDuringStartup(): Promise<void> {
   try {
     controller.abort();
     await expectAbort(pending, 'AbortSignal during UCI startup');
-    assert(!isPidRunning(pid), 'startup cancellation terminates and reaps the process');
+    ai.dispose();
+    await ai.whenClosed();
+    assert(!isPidRunning(pid), 'startup cancellation cleanup is reclaimed on engine dispose');
   } finally {
     forceKill(pid);
     ai.dispose();
     await ai.whenClosed();
   }
+}
+
+async function testSharedInitializationCancellation(): Promise<void> {
+  const initial = engine.initial();
+  const expectedMoves = engine.legalMoves(initial).slice(0, 2);
+  assert(expectedMoves.length === 2, 'shared-startup fixture has two legal replies');
+  const ai = new SimpleAi(engine, {
+    loadResources: async () => fakeResources({
+      B5_UCI_MOVES: expectedMoves.map(moveToUci).join(','),
+      B5_UCI_STARTUP_DELAY_MS: '150',
+      B5_UCI_DELAY_MS: '2',
+    }),
+    createTransport: createNodePikafishTransport,
+    startupTimeoutMs: 2000,
+  });
+  const controller = new AbortController();
+  const cancelled = ai.bestMove(initial, {
+    level: 1,
+    timeMs: 1000,
+    signal: controller.signal,
+  });
+  const survivor = ai.bestMove(initial, { level: 1, timeMs: 1000 });
+  const pid = await waitForPid(ai, 'shared initialization fixture');
+  try {
+    controller.abort();
+    await expectAbort(cancelled, 'one shared initialization waiter cancellation');
+    const survivorMove = await survivor;
+    assert(survivorMove.from === expectedMoves[0].from && survivorMove.to === expectedMoves[0].to, 'other shared initialization waiter still returns UCI move');
+    assert(isLegal(initial, survivorMove), 'surviving concurrent caller gets a legal move');
+    const laterMove = await ai.bestMove(initial, { level: 1, timeMs: 1000 });
+    assert(laterMove.from === expectedMoves[1].from && laterMove.to === expectedMoves[1].to, 'later call still uses the same live backend after one waiter cancels');
+    assert(ai.processId === pid && isPidRunning(pid), 'canceled waiter does not dispose the shared backend process');
+  } finally {
+    ai.dispose();
+    await ai.whenClosed();
+    forceKill(pid);
+  }
+  assert(!isPidRunning(pid), 'shared backend process is reaped after explicit dispose');
+}
+
+async function testStartupDeadlineRestart(): Promise<void> {
+  const initial = engine.initial();
+  const expected = engine.legalMoves(initial)[0];
+  const pids: number[] = [];
+  let attempt = 0;
+  const backend = new PikafishEngine({
+    loadResources: async () => {
+      attempt += 1;
+      return fakeResources(attempt === 1
+        ? { B5_UCI_STARTUP_DELAY_MS: '2500' }
+        : { B5_UCI_MOVES: moveToUci(expected), B5_UCI_DELAY_MS: '2' });
+    },
+    createTransport: (resources) => {
+      const transport = createNodePikafishTransport(resources);
+      if (transport.pid !== null) {
+        pids.push(transport.pid);
+      }
+      return transport;
+    },
+    startupTimeoutMs: 1000,
+  });
+  try {
+    const startedAt = Date.now();
+    assert(!(await backend.init()), 'startup handshake deadline reports unavailable');
+    assert(Date.now() - startedAt < 2000, 'startup handshake deadline does not wait for the delayed engine');
+    assert(await backend.init(), 'engine starts normally after a startup deadline');
+    assert((await backend.bestMove(initial.fen, 1000)) === moveToUci(expected), 'restarted engine returns the fixed UCI move');
+  } finally {
+    backend.dispose();
+    await backend.whenClosed();
+  }
+  assert(pids.length === 2, 'startup deadline restart created two tracked processes');
+  assert(pids.every((pid) => !isPidRunning(pid)), 'startup deadline restart leaves no residual processes');
+}
+
+async function testResourceLoadTimeout(): Promise<void> {
+  const initial = engine.initial();
+  const expected = engine.legalMoves(initial)[0];
+  let attempt = 0;
+  let lateLoadResolved = false;
+  const backend = new PikafishEngine({
+    loadResources: async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        await delay(1000);
+        lateLoadResolved = true;
+        return fakeResources({ B5_UCI_MOVES: moveToUci(expected) });
+      }
+      return fakeResources({ B5_UCI_MOVES: moveToUci(expected), B5_UCI_DELAY_MS: '2' });
+    },
+    createTransport: createNodePikafishTransport,
+    startupTimeoutMs: 500,
+  });
+  try {
+    assert(!(await backend.init()), 'resource loader timeout reports unavailable');
+    assert(!lateLoadResolved, 'resource loader timeout returns before the late loader resolves');
+    await delay(1050);
+    assert(lateLoadResolved, 'late resource loader settles after the timeout');
+    assert(await backend.init(), 'engine restarts after a resource loader timeout');
+    assert((await backend.bestMove(initial.fen, 1000)) === moveToUci(expected), 'resource-timeout restart returns the fixed UCI move');
+  } finally {
+    backend.dispose();
+    await backend.whenClosed();
+  }
+  assert(backend.processId === null, 'resource-timeout restart is fully closed');
+}
+
+async function testDelayedFactoryClose(): Promise<void> {
+  const initial = engine.initial();
+  let factoryStarted = false;
+  let factoryResolved = false;
+  let latePid: number | null = null;
+  const backend = new PikafishEngine({
+    loadResources: async () => fakeResources({ B5_UCI_MOVES: moveToUci(engine.legalMoves(initial)[0]) }),
+    createTransport: async (resources) => {
+      factoryStarted = true;
+      await delay(180);
+      const transport = createNodePikafishTransport(resources);
+      latePid = transport.pid;
+      factoryResolved = true;
+      return transport;
+    },
+    startupTimeoutMs: 70,
+  });
+  assert(!(await backend.init()), 'delayed transport factory hits startup deadline');
+  assert(factoryStarted, 'delayed transport factory started before the deadline');
+  assert(!factoryResolved, 'transport factory remains pending after the startup deadline');
+  backend.dispose();
+  const closeStartedAt = Date.now();
+  await backend.whenClosed();
+  const closeElapsed = Date.now() - closeStartedAt;
+  assert(closeElapsed >= 80, 'cleanupAtCloseResolved waits for the delayed transport factory');
+  assert(factoryResolved, 'delayed transport factory completed before whenClosed resolved');
+  assert(latePid !== null, 'delayed transport factory reports its eventual process id');
+  assert(latePid !== null && !isPidRunning(latePid), 'late factory process is terminated before whenClosed resolves');
 }
 
 async function testRepeatedSearchCleanup(): Promise<void> {
@@ -303,6 +440,10 @@ async function main(): Promise<void> {
   await testTimeout();
   await testAbort();
   await testAbortDuringStartup();
+  await testSharedInitializationCancellation();
+  await testStartupDeadlineRestart();
+  await testResourceLoadTimeout();
+  await testDelayedFactoryClose();
   await testRepeatedSearchCleanup();
   await testDispose();
   await testUnavailableFallback();

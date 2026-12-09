@@ -125,6 +125,7 @@ export class PikafishEngine {
   private initPromise: Promise<boolean> | null = null;
   private closePromise: Promise<void> | null = null;
   private finalClosePromise: Promise<void> | null = null;
+  private pendingOperations = new Set<Promise<void>>();
   private operationQueue: Promise<void> = Promise.resolve();
   private ready = false;
   private disposed = false;
@@ -149,20 +150,31 @@ export class PikafishEngine {
     if (this.ready) {
       return true;
     }
-    if (this.initPromise !== null) {
-      return signal === undefined
-        ? this.initPromise
-        : this.waitForInitialization(this.initPromise, signal);
+
+    let initialization = this.initPromise;
+    if (initialization === null) {
+      const attempt = this.initialize();
+      this.initPromise = attempt;
+      initialization = attempt;
+      void attempt.then(
+        () => {
+          if (this.initPromise === attempt) {
+            this.initPromise = null;
+          }
+        },
+        () => {
+          if (this.initPromise === attempt) {
+            this.initPromise = null;
+          }
+        },
+      );
     }
-    const attempt = this.initialize(signal);
-    this.initPromise = attempt;
-    try {
-      return await attempt;
-    } finally {
-      if (this.initPromise === attempt) {
-        this.initPromise = null;
-      }
-    }
+    // The engine owns the shared backend lifecycle. A caller's signal only
+    // cancels that caller's wait; it must not dispose an initialization that
+    // another bestMove may still need.
+    return signal === undefined
+      ? initialization
+      : this.waitForInitialization(initialization, signal);
   }
 
   async bestMove(fen: string, timeMs: number, signal?: AbortSignal, depth = 0): Promise<string | null> {
@@ -192,32 +204,32 @@ export class PikafishEngine {
   }
 
   /** Completion hook used by tests and graceful host shutdown. */
-  whenClosed(): Promise<void> {
+  async whenClosed(): Promise<void> {
     if (!this.disposed) {
-      return this.closePromise ?? Promise.resolve();
+      await (this.closePromise ?? Promise.resolve());
+      return;
     }
     const initialization = this.initPromise;
     const close = this.finalClosePromise ?? this.closePromise ?? Promise.resolve();
-    return (async (): Promise<void> => {
-      if (initialization !== null) {
-        try {
-          await initialization;
-        } catch {
-          // Initialization failure and disposal are both terminal here.
-        }
+    if (initialization !== null) {
+      try {
+        await initialization;
+      } catch {
+        // Initialization failure and disposal are both terminal here.
       }
-      await close;
-      if (this.transport !== null) {
-        await this.closeTransport();
-      }
-    })();
+    }
+    await close;
+    await this.waitForPendingOperations();
+    if (this.transport !== null) {
+      await this.closeTransport();
+    }
+    await this.waitForPendingOperations();
   }
 
-  private async initialize(signal?: AbortSignal): Promise<boolean> {
+  private async initialize(): Promise<boolean> {
     if (this.closePromise !== null) {
       await this.closePromise;
     }
-    throwIfAborted(signal);
     if (this.disposed) {
       throw new Error('Pikafish engine has been disposed');
     }
@@ -229,23 +241,16 @@ export class PikafishEngine {
 
     const startupTimeout = positiveTimeout(this.options.startupTimeoutMs ?? 3000, 3000);
     const deadline = Date.now() + startupTimeout;
+    const resourcesPromise = Promise.resolve().then(() => loadResources());
     let resources;
     try {
-      resources = await withDeadline(
-        Promise.resolve().then(() => loadResources()),
-        remainingMs(deadline),
-        signal,
-      );
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw error;
-      }
+      resources = await withDeadline(resourcesPromise, remainingMs(deadline));
+    } catch {
       return false;
     }
     if (resources === null) {
       return false;
     }
-    throwIfAborted(signal);
     if (this.disposed) {
       throw new Error('Pikafish engine has been disposed');
     }
@@ -253,52 +258,39 @@ export class PikafishEngine {
     const transportPromise = Promise.resolve().then(() => createTransport(resources));
     let transport: UciTransport;
     try {
-      transport = await withDeadline(transportPromise, remainingMs(deadline), signal);
+      transport = await withDeadline(transportPromise, remainingMs(deadline));
     } catch (error) {
-      if (isAbortError(error) || error instanceof UciTimeoutError) {
-        // A host factory may finish after the startup deadline. Reap any child
-        // it eventually creates instead of leaving that late process behind.
-        void transportPromise.then(
-          (lateTransport) => lateTransport.terminate(),
-          () => undefined,
-        ).catch(() => undefined);
-      }
-      if (isAbortError(error)) {
-        throw error;
+      if (error instanceof UciTimeoutError) {
+        // A factory can finish after its deadline and create a process. Keep
+        // that cleanup in the close barrier so whenClosed cannot report early.
+        this.trackPendingOperation(
+          transportPromise.then(
+            (lateTransport) => this.terminateTransport(lateTransport),
+            () => undefined,
+          ),
+        );
       }
       return false;
     }
-    if (this.disposed || (signal !== undefined && signal.aborted)) {
-      try {
-        await transport.terminate();
-      } catch {
-        // The engine is already gone; disposal still owns cleanup.
-      }
-      throwIfAborted(signal);
+    if (this.disposed) {
+      await this.terminateTransport(transport);
       throw new Error('Pikafish engine has been disposed');
     }
 
     this.attachTransport(transport);
     try {
-      throwIfAborted(signal);
       transport.write('uci');
-      await this.waitForLine((line) => line.trim() === 'uciok', remainingMs(deadline), signal);
-      throwIfAborted(signal);
+      await this.waitForLine((line) => line.trim() === 'uciok', remainingMs(deadline));
       if (resources.evalFilePath !== undefined && resources.evalFilePath.length > 0) {
         transport.write('setoption name EvalFile value ' + sanitizeUciValue(resources.evalFilePath));
       }
-      throwIfAborted(signal);
       transport.write('isready');
-      await this.waitForLine((line) => line.trim() === 'readyok', remainingMs(deadline), signal);
-      throwIfAborted(signal);
+      await this.waitForLine((line) => line.trim() === 'readyok', remainingMs(deadline));
       transport.write('ucinewgame');
       this.ready = true;
       return true;
-    } catch (error) {
+    } catch {
       await this.closeTransport();
-      if (isAbortError(error)) {
-        throw error;
-      }
       if (this.disposed) {
         throw new Error('Pikafish engine has been disposed');
       }
@@ -320,7 +312,6 @@ export class PikafishEngine {
       }
     }
     if (signal !== undefined && signal.aborted) {
-      await this.closeTransport();
       throw makeAbortError();
     }
 
@@ -370,6 +361,29 @@ export class PikafishEngine {
         throw new Error('Pikafish engine has been disposed');
       }
       return null;
+    }
+  }
+
+  private trackPendingOperation(operation: Promise<unknown>): void {
+    const settled = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pendingOperations.add(settled);
+    void settled.then(() => this.pendingOperations.delete(settled));
+  }
+
+  private async waitForPendingOperations(): Promise<void> {
+    while (this.pendingOperations.size > 0) {
+      await Promise.all(Array.from(this.pendingOperations));
+    }
+  }
+
+  private async terminateTransport(transport: UciTransport): Promise<void> {
+    try {
+      await transport.terminate();
+    } catch {
+      // The host reported a cleanup failure; do not deadlock shutdown.
     }
   }
 
@@ -496,14 +510,10 @@ export class PikafishEngine {
 
   private waitForInitialization(initialization: Promise<boolean>, signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) {
-      this.dispose();
-      return this.whenClosed().then(() => {
-        throw makeAbortError();
-      });
+      return Promise.reject(makeAbortError());
     }
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      let abortRequested = false;
       const cleanup = (): void => signal.removeEventListener('abort', onAbort);
       const finish = (): boolean => {
         if (settled) {
@@ -513,33 +523,23 @@ export class PikafishEngine {
         cleanup();
         return true;
       };
-      const succeed = (value: boolean): void => {
-        if (!abortRequested && finish()) {
-          resolve(value);
-        }
-      };
-      const fail = (error: unknown): void => {
-        if (!abortRequested && finish()) {
-          reject(error);
-        }
-      };
       const onAbort = (): void => {
-        abortRequested = true;
-        this.dispose();
-        void this.whenClosed().then(
-          () => {
-            if (finish()) {
-              reject(makeAbortError());
-            }
-          },
-          () => {
-            if (finish()) {
-              reject(makeAbortError());
-            }
-          },
-        );
+        if (finish()) {
+          reject(makeAbortError());
+        }
       };
-      initialization.then(succeed, fail);
+      initialization.then(
+        (value) => {
+          if (finish()) {
+            resolve(value);
+          }
+        },
+        (error) => {
+          if (finish()) {
+            reject(error);
+          }
+        },
+      );
       signal.addEventListener('abort', onAbort, { once: true });
     });
   }
