@@ -191,8 +191,35 @@ async function testTimeBudgets(): Promise<void> {
   console.log('B9 tight-budget timings: ' + timings.join(', '));
 }
 
+async function testMissingAbortControllerFallback(): Promise<void> {
+  const host = globalThis as unknown as { AbortController?: typeof AbortController };
+  const originalAbortController = host.AbortController;
+  let ai: SimpleAi | null = null;
+  try {
+    delete host.AbortController;
+    assert(host.AbortController === undefined, 'test removes the host AbortController');
+
+    const position = engine.initial();
+    ai = new SimpleAi(engine, { random: () => 0.5 });
+    const move = await ai.bestMove(position, { level: 3, timeMs: 80 });
+    assert(isLegal(position, move), 'SimpleAi still returns a legal fallback move without AbortController');
+    assert(ai.processId === null, 'missing AbortController does not start a Pikafish process');
+  } finally {
+    if (ai !== null) {
+      ai.dispose();
+      await ai.whenClosed();
+    }
+    if (originalAbortController === undefined) {
+      delete host.AbortController;
+    } else {
+      host.AbortController = originalAbortController;
+    }
+  }
+}
+
 async function main(): Promise<void> {
   testProfiles();
+  await testMissingAbortControllerFallback();
   await testDifferentLevelsOnSamePosition();
   await testEasyLevelRandomness();
   await testHardLevelQuality();

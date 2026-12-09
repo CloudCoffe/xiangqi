@@ -19,6 +19,7 @@ import type {
   PikafishTransportFactory,
 } from './uci-transport';
 import { selectFallbackMove } from './fallback-search';
+import { createAbortController } from './abort-controller';
 
 export interface AiDifficultyProfile {
   level: 1 | 2 | 3 | 4 | 5;
@@ -109,7 +110,7 @@ export class SimpleAi implements AiEngine {
   private readonly engine: RuleEngine;
   private readonly pikafishOptions: SimpleAiOptions;
   private readonly random: () => number;
-  private readonly shutdownController = new AbortController();
+  private readonly shutdownController = createAbortController();
   private pikafish: PikafishEngine | null = null;
   private initPromise: Promise<void> | null = null;
   private pendingBestMoves = new Set<Promise<void>>();

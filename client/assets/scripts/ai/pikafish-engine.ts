@@ -3,6 +3,7 @@ import type {
   PikafishTransportFactory,
   UciTransport,
 } from './uci-transport';
+import { createAbortController } from './abort-controller';
 
 export interface PikafishEngineOptions {
   loadResources?: PikafishResourceLoader;
@@ -120,7 +121,7 @@ type ExitListener = (error?: Error) => void;
 export class PikafishEngine {
   private readonly options: PikafishEngineOptions;
   private readonly shutdownGraceMs: number;
-  private readonly shutdownController = new AbortController();
+  private readonly shutdownController = createAbortController();
   private transport: UciTransport | null = null;
   private lineListeners = new Set<LineListener>();
   private exitListeners = new Set<ExitListener>();
