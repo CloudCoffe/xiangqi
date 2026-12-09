@@ -62,6 +62,13 @@ export class BoardInteraction {
     return this.selection.legalMoves.map((move) => move.to);
   }
 
+  /** Allocation-free read path for the selection overlay. */
+  forEachLegalMove(visitor: (move: Readonly<Move>) => void): void {
+    for (const move of this.selection.legalMoves) {
+      visitor(move);
+    }
+  }
+
   selectSquare(square: number): SelectionState {
     if (!isBoardSquare(square)) {
       return this.clearSelection();

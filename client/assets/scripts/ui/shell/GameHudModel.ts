@@ -153,25 +153,16 @@ export function formatNotationText(records: readonly HudMoveRecord[], maxRows = 
   if (records.length === 0) {
     return '尚无着法';
   }
-  const rows = new Map<number, { red?: string; black?: string }>();
-  for (const record of records) {
-    const fullmove = Math.floor((record.index - 1) / 2) + 1;
-    const row = rows.get(fullmove) ?? {};
-    if (record.side === 0) {
-      row.red = record.notation;
-    } else {
-      row.black = record.notation;
-    }
-    rows.set(fullmove, row);
+  const visibleRows = Math.max(1, Math.floor(maxRows));
+  const totalRows = Math.ceil(records.length / 2);
+  const firstRow = Math.max(1, totalRows - visibleRows + 1);
+  const lines: string[] = [];
+  for (let fullmove = firstRow; fullmove <= totalRows; fullmove += 1) {
+    const red = records[(fullmove - 1) * 2]?.notation ?? '—';
+    const black = records[(fullmove - 1) * 2 + 1]?.notation ?? '';
+    lines.push(`${fullmove}. ${red}${black.length > 0 ? `   ${black}` : ''}`);
   }
-  const all = [...rows.entries()].sort((left, right) => left[0] - right[0]);
-  const visible = all.slice(Math.max(0, all.length - Math.max(1, Math.floor(maxRows))));
-  const lines = visible.map(([fullmove, row]) => {
-    const red = row.red ?? '…';
-    const black = row.black ?? '';
-    return `${fullmove}. ${red}${black.length > 0 ? `   ${black}` : ''}`;
-  });
-  if (visible.length < all.length) {
+  if (firstRow > 1) {
     lines.unshift('…');
   }
   return lines.join('\n');
@@ -198,6 +189,8 @@ export class GameHudModel implements CoreMoveAuthority {
   private readonly now: () => number;
   private readonly listeners = new Set<(state: GameHudState) => void>();
   private records: HudMoveRecord[] = [];
+  private cachedMoves: readonly HudMoveRecord[] | null = null;
+  private cachedNotationText: string | null = null;
   private result: GameResult = { type: 'none' };
   private phase: GameHudPhase = 'active';
   private endSource: GameEndSource = null;
@@ -219,6 +212,7 @@ export class GameHudModel implements CoreMoveAuthority {
     this.startConfig = { ...config };
     this.adapter.start(this.startConfig);
     this.records = [];
+    this.invalidatePresentationCache();
     this.result = { type: 'none' };
     this.phase = 'active';
     this.endSource = null;
@@ -249,8 +243,9 @@ export class GameHudModel implements CoreMoveAuthority {
       sideToMove: position.side,
       moveCount: this.records.length,
       elapsedMs: this.elapsedMs,
-      moves: cloneRecords(this.records),
-      notationText: formatNotationText(this.records),
+      moves: this.cachedMoves ?? (this.cachedMoves = cloneRecords(this.records)),
+      notationText:
+        this.cachedNotationText ?? (this.cachedNotationText = formatNotationText(this.records)),
       turnLabel:
         this.phase === 'finished'
           ? '对局结束'
@@ -328,6 +323,7 @@ export class GameHudModel implements CoreMoveAuthority {
         fen: after.fen,
       },
     ];
+    this.invalidatePresentationCache();
     this.result = cloneResult(outcome.result);
     this.endSource = this.result.type === 'none' ? null : 'rules';
     if (this.result.type !== 'none') {
@@ -352,6 +348,7 @@ export class GameHudModel implements CoreMoveAuthority {
       return false;
     }
     this.records = this.records.slice(0, Math.max(0, this.records.length - DEFAULT_UNDO_STEPS));
+    this.invalidatePresentationCache();
     this.result = cloneResult(this.adapter.result);
     this.endSource = this.result.type === 'none' ? null : 'rules';
     if (this.result.type === 'none') {
@@ -433,6 +430,11 @@ export class GameHudModel implements CoreMoveAuthority {
         this.restart();
         return true;
     }
+  }
+
+  private invalidatePresentationCache(): void {
+    this.cachedMoves = null;
+    this.cachedNotationText = null;
   }
 
   private markElapsed(): void {

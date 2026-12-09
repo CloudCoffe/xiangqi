@@ -22,6 +22,7 @@ const BUTTON = new Color(116, 67, 32, 255);
 const BUTTON_DISABLED = new Color(76, 58, 43, 255);
 const OVERLAY = new Color(5, 4, 3, 210);
 const MODAL = new Color(55, 35, 20, 250);
+const PANEL_STROKE = new Color(166, 113, 54, 150);
 const FONT_FAMILY = 'Microsoft YaHei';
 
 interface HudButton {
@@ -73,11 +74,23 @@ function createLabel(
   return label;
 }
 
+function setLabelText(label: Label, text: string): void {
+  if (label.string !== text) {
+    label.string = text;
+  }
+}
+
+function setNodeActive(node: Node, active: boolean): void {
+  if (node.active !== active) {
+    node.active = active;
+  }
+}
+
 function drawPanel(graphics: Graphics, width: number, height: number, radius: number): void {
   graphics.fillColor = PANEL;
   graphics.roundRect(-width / 2, -height / 2, width, height, radius);
   graphics.fill();
-  graphics.strokeColor = new Color(166, 113, 54, 150);
+  graphics.strokeColor = PANEL_STROKE;
   graphics.lineWidth = 2;
   graphics.roundRect(-width / 2, -height / 2, width, height, radius);
   graphics.stroke();
@@ -123,6 +136,9 @@ export class GameHudView {
   private readonly restartNode: Node;
   private readonly returnToMenuNode: Node;
   private readonly returnToMenuAvailable: boolean;
+  private readonly buttonEnabled = new WeakMap<HudButton, boolean>();
+  private renderedMoveCount = -1;
+  private renderedMetaElapsedMs = -1;
   private viewportWidth = 640;
   private viewportHeight = 1136;
 
@@ -166,40 +182,52 @@ export class GameHudView {
     this.returnToMenuNode = createButton(this.modal, 'ReturnToMenuButton', '主菜单', () => {
       onReturnToMenu?.();
     }, 140).node;
-    this.returnToMenuNode.active = this.returnToMenuAvailable;
-    this.overlay.active = false;
+    setNodeActive(this.returnToMenuNode, this.returnToMenuAvailable);
+    setNodeActive(this.overlay, false);
 
     this.resize(640, 1136);
   }
 
   render(state: GameHudState): void {
-    this.status.string = state.turnLabel;
-    this.meta.string = `步数 ${state.moveCount} · 用时 ${formatElapsedMs(state.elapsedMs)}`;
-    this.notationTitle.string = `棋谱 · ${state.moveCount} 步`;
-    this.notation.string = state.notationText;
+    setLabelText(this.status, state.turnLabel);
+    if (
+      this.renderedMoveCount !== state.moveCount ||
+      this.renderedMetaElapsedMs !== state.elapsedMs
+    ) {
+      setLabelText(
+        this.meta,
+        `步数 ${state.moveCount} · 用时 ${formatElapsedMs(state.elapsedMs)}`,
+      );
+      this.renderedMetaElapsedMs = state.elapsedMs;
+    }
+    if (this.renderedMoveCount !== state.moveCount) {
+      setLabelText(this.notationTitle, `棋谱 · ${state.moveCount} 步`);
+      this.renderedMoveCount = state.moveCount;
+    }
+    setLabelText(this.notation, state.notationText);
     this.setButtonEnabled(this.undoButton, state.canUndo);
     this.setButtonEnabled(this.resignButton, state.canResign);
     this.setButtonEnabled(this.drawButton, state.canOfferDraw);
 
     const showOverlay = state.phase !== 'active';
-    this.overlay.active = showOverlay;
+    setNodeActive(this.overlay, showOverlay);
     if (!showOverlay) {
       return;
     }
     if (state.phase === 'draw-offer') {
-      this.overlayTitle.string = '求和请求';
-      this.overlayDetail.string = '等待对手回应';
-      this.acceptDrawNode.active = true;
-      this.declineDrawNode.active = true;
-      this.restartNode.active = false;
-      this.returnToMenuNode.active = false;
+      setLabelText(this.overlayTitle, '求和请求');
+      setLabelText(this.overlayDetail, '等待对手回应');
+      setNodeActive(this.acceptDrawNode, true);
+      setNodeActive(this.declineDrawNode, true);
+      setNodeActive(this.restartNode, false);
+      setNodeActive(this.returnToMenuNode, false);
     } else {
-      this.overlayTitle.string = state.resultPresentation?.headline ?? '对局结束';
-      this.overlayDetail.string = state.resultPresentation?.detail ?? '对局结束';
-      this.acceptDrawNode.active = false;
-      this.declineDrawNode.active = false;
-      this.restartNode.active = true;
-      this.returnToMenuNode.active = this.returnToMenuAvailable;
+      setLabelText(this.overlayTitle, state.resultPresentation?.headline ?? '对局结束');
+      setLabelText(this.overlayDetail, state.resultPresentation?.detail ?? '对局结束');
+      setNodeActive(this.acceptDrawNode, false);
+      setNodeActive(this.declineDrawNode, false);
+      setNodeActive(this.restartNode, true);
+      setNodeActive(this.returnToMenuNode, this.returnToMenuAvailable);
     }
   }
 
@@ -258,6 +286,10 @@ export class GameHudView {
   }
 
   private setButtonEnabled(button: HudButton, enabled: boolean): void {
+    if (this.buttonEnabled.get(button) === enabled) {
+      return;
+    }
+    this.buttonEnabled.set(button, enabled);
     button.graphics.clear();
     button.graphics.fillColor = enabled ? BUTTON : BUTTON_DISABLED;
     const width = button.node.getComponent(UITransform)?.width ?? 124;

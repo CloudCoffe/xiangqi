@@ -28,8 +28,18 @@ import {
   createBoardTree,
   findBoardNodes,
   PIECE_GLYPHS,
+  pieceNodeNameFromSquare,
   type BoardTreeNode,
 } from './BoardTree';
+import {
+  createBoardRenderStats,
+  incrementBoardRenderStat,
+  indexPieceRenderStates,
+  pieceRenderState,
+  planPieceReconciliation,
+  type BoardRenderStats,
+  type PieceRenderState,
+} from './BoardPieceReconcile';
 
 const FONT_FAMILY = 'Microsoft YaHei';
 const BOARD_FILL = new Color(226, 178, 104, 255);
@@ -86,10 +96,15 @@ export class BoardView {
   private piecesLayer: Node | null = null;
   private overlay: Graphics | null = null;
   private readonly pieceNodes = new Map<number, Node>();
+  private readonly renderedPieces = new Map<number, PieceRenderState>();
+  private readonly retiredPieceNodes = new Map<number, { node: Node; state: PieceRenderState }>();
+  private readonly piecePool = new Map<string, Node[]>();
+  private readonly renderStatsValue = createBoardRenderStats();
   private hitAreaCountValue = 0;
   private animating = false;
   private interactionEnabledValue = true;
   private displayPositionValue: Position | null = null;
+  private renderedFen = '';
 
   constructor(
     viewportWidth: number,
@@ -128,6 +143,11 @@ export class BoardView {
     return this.interactionEnabledValue;
   }
 
+  /** Deterministic allocation/reconciliation counters for F7 verification. */
+  get renderStats(): BoardRenderStats {
+    return { ...this.renderStatsValue };
+  }
+
   /**
    * Runtime self-check hooks used by acceptance evidence. The test suite proves
    * zero center error for all 90 points; these values expose the same invariant.
@@ -141,6 +161,12 @@ export class BoardView {
   }
 
   setViewport(width: number, height: number): void {
+    if (
+      this.layout.viewportWidth === width &&
+      this.layout.viewportHeight === height
+    ) {
+      return;
+    }
     this.layout = new BoardLayout(width, height);
     this.assertGeometry();
     this.animating = false;
@@ -152,7 +178,10 @@ export class BoardView {
     if (position.fen !== this.model.position.fen) {
       throw new Error('board Position diverged from the canonical HUD/session Position');
     }
-    this.rebuildAll();
+    if (position.fen === this.renderedFen) {
+      return;
+    }
+    this.syncPieces(position);
   }
 
   /** Disable move gestures while a replay presentation owns the board. */
@@ -172,8 +201,11 @@ export class BoardView {
     if (this.interactionEnabledValue) {
       throw new Error('display-only Position requires disabled board interaction');
     }
+    if (position.fen === this.renderedFen) {
+      return;
+    }
     this.displayPositionValue = position;
-    this.rebuildAll();
+    this.syncPieces(position);
   }
 
   setFlipped(flipped: boolean): void {
@@ -202,11 +234,15 @@ export class BoardView {
   private rebuildAll(): void {
     this.node.removeAllChildren();
     this.pieceNodes.clear();
+    this.renderedPieces.clear();
+    this.retiredPieceNodes.clear();
+    this.piecePool.clear();
     this.hitAreaCountValue = 0;
     this.piecesLayer = null;
     this.overlay = null;
 
-    const tree = createBoardTree(this.currentBoardPosition(), this.layout, { flipped: this.flippedValue });
+    const position = this.currentBoardPosition();
+    const tree = createBoardTree(position, this.layout, { flipped: this.flippedValue });
     ensureTransform(
       this.node,
       tree.size?.width ?? this.layout.width,
@@ -217,6 +253,11 @@ export class BoardView {
       this.materializeNode(child, this.node, null);
     }
 
+    for (const [id, state] of indexPieceRenderStates(position)) {
+      this.renderedPieces.set(id, state);
+    }
+    this.renderedFen = position.fen;
+
     const overlayNode = new Node('InteractionOverlay');
     overlayNode.layer = Layers.Enum.UI_2D;
     ensureTransform(
@@ -226,7 +267,111 @@ export class BoardView {
     );
     this.node.addChild(overlayNode);
     this.overlay = overlayNode.addComponent(Graphics);
+    incrementBoardRenderStat(this.renderStatsValue, 'fullRebuilds');
     this.redrawSelection();
+  }
+
+  /**
+   * Reconcile only dynamic pieces after a Position change. The surface, grid,
+   * palace, river labels and all 90 hit-area nodes stay allocated.
+   */
+  private syncPieces(position: Position): void {
+    const nextStates = position.pieces.map(pieceRenderState);
+    const plan = planPieceReconciliation(this.renderedPieces, nextStates);
+    incrementBoardRenderStat(this.renderStatsValue, 'pieceSyncs');
+
+    for (const removed of plan.removals) {
+      const node = this.pieceNodes.get(removed.id);
+      if (node !== undefined) {
+        node.active = false;
+        this.retiredPieceNodes.set(removed.id, { node, state: removed });
+        this.pieceNodes.delete(removed.id);
+        incrementBoardRenderStat(this.renderStatsValue, 'pieceRemovals');
+      }
+      this.renderedPieces.delete(removed.id);
+    }
+
+    for (const update of plan.updates) {
+      const node = this.pieceNodes.get(update.id);
+      if (node === undefined) {
+        this.rebuildPieces();
+        return;
+      }
+      this.updatePieceNode(node, update);
+      this.renderedPieces.set(update.id, update);
+      incrementBoardRenderStat(this.renderStatsValue, 'pieceMoves');
+    }
+
+    for (const addition of plan.additions) {
+      const node = this.acquirePieceNode(addition);
+      this.updatePieceNode(node, addition);
+      this.pieceNodes.set(addition.id, node);
+      this.renderedPieces.set(addition.id, addition);
+      incrementBoardRenderStat(this.renderStatsValue, 'pieceAdds');
+    }
+
+    this.renderedFen = position.fen;
+    this.redrawSelection();
+  }
+
+  private updatePieceNode(node: Node, state: PieceRenderState): void {
+    const point = this.layout.pointForSquare(state.square, this.flippedValue);
+    node.name = pieceNodeNameFromSquare(state.id, state.kind, state.side, state.square);
+    node.setPosition(point.x, point.y, 0);
+    node.active = true;
+    const opacity = node.getComponent(UIOpacity);
+    if (opacity !== null) {
+      opacity.opacity = 255;
+    }
+    node.setScale(1, 1, 1);
+  }
+
+  private acquirePieceNode(state: PieceRenderState): Node {
+    const retired = this.retiredPieceNodes.get(state.id);
+    if (retired !== undefined) {
+      this.retiredPieceNodes.delete(state.id);
+      incrementBoardRenderStat(this.renderStatsValue, 'pieceNodesReused');
+      return retired.node;
+    }
+
+    const poolKey = state.side + ':' + state.kind;
+    const pool = this.piecePool.get(poolKey);
+    const pooled = pool?.pop();
+    if (pooled !== undefined) {
+      incrementBoardRenderStat(this.renderStatsValue, 'pieceNodesReused');
+      return pooled;
+    }
+
+    const piece: Piece = {
+      id: state.id,
+      kind: state.kind,
+      side: state.side,
+      sq: state.square,
+    };
+    incrementBoardRenderStat(this.renderStatsValue, 'pieceNodesCreated');
+    return this.createPieceVisual(
+      piece,
+      state.square,
+      pieceNodeNameFromSquare(state.id, state.kind, state.side, state.square),
+    );
+  }
+
+  private releaseRetiredPiece(id: number): void {
+    const retired = this.retiredPieceNodes.get(id);
+    if (retired === undefined) {
+      return;
+    }
+    this.retiredPieceNodes.delete(id);
+    retired.node.active = false;
+    retired.node.setScale(1, 1, 1);
+    const opacity = retired.node.getComponent(UIOpacity);
+    if (opacity !== null) {
+      opacity.opacity = 255;
+    }
+    const poolKey = retired.state.side + ':' + retired.state.kind;
+    const pool = this.piecePool.get(poolKey) ?? [];
+    pool.push(retired.node);
+    this.piecePool.set(poolKey, pool);
   }
 
   private materializeNode(
@@ -236,6 +381,11 @@ export class BoardView {
   ): Node {
     const node = new Node(spec.name);
     node.layer = Layers.Enum.UI_2D;
+    if (spec.kind === 'Piece') {
+      incrementBoardRenderStat(this.renderStatsValue, 'pieceNodesCreated');
+    } else {
+      incrementBoardRenderStat(this.renderStatsValue, 'staticNodesCreated');
+    }
     parent.addChild(node);
     node.setPosition(spec.x, spec.y, 0);
     if (spec.size !== undefined) {
@@ -366,7 +516,7 @@ export class BoardView {
     graphics.circle(selectedPoint.x, selectedPoint.y, this.layout.step * 0.42);
     graphics.stroke();
 
-    for (const move of this.model.legalMoves) {
+    this.model.forEachLegalMove((move) => {
       const point = this.layout.pointForSquare(move.to, this.flippedValue);
       if (move.capture !== undefined) {
         graphics.strokeColor = CAPTURE_HINT;
@@ -378,7 +528,7 @@ export class BoardView {
         graphics.circle(point.x, point.y, this.layout.step * 0.125);
         graphics.fill();
       }
-    }
+    });
   }
 
   private handleTouch(event: EventTouch): void {
@@ -409,11 +559,11 @@ export class BoardView {
     }
   }
 
-  private createPieceVisual(piece: Piece, square: number): Node {
+  private createPieceVisual(piece: Piece, square: number, name: string): Node {
     const point = this.layout.pointForSquare(square, this.flippedValue);
-    const root = new Node(`MoveGhost_${piece.id}_${square}`);
+    const root = new Node(name);
     root.layer = Layers.Enum.UI_2D;
-    this.node.addChild(root);
+    (this.piecesLayer ?? this.node).addChild(root);
     root.setPosition(point.x, point.y, 0);
     ensureTransform(root, this.layout.step * 0.78, this.layout.step * 0.78);
     this.drawPieceArtwork(
@@ -444,38 +594,40 @@ export class BoardView {
       return;
     }
 
-    const movingGhost = this.createPieceVisual(movingPiece, result.move.from);
-    const capturedGhost =
-      result.captured === null ? null : this.createPieceVisual(result.captured, result.captured.sq);
-    const destination = this.layout.pointForSquare(result.move.to, this.flippedValue);
-    const landedNode = this.pieceNodes.get(movingPiece.id);
-    const landedOpacity =
-      landedNode === undefined
-        ? null
-        : landedNode.getComponent(UIOpacity) ?? landedNode.addComponent(UIOpacity);
-    if (landedOpacity !== null) {
-      landedOpacity.opacity = 0;
+    const movingNode = this.pieceNodes.get(movingPiece.id);
+    if (movingNode === undefined) {
+      this.rebuildPieces();
+      return;
     }
+
+    const source = this.layout.pointForSquare(result.move.from, this.flippedValue);
+    const destination = this.layout.pointForSquare(result.move.to, this.flippedValue);
+    movingNode.setPosition(source.x, source.y, 0);
+    const movingOpacity =
+      movingNode.getComponent(UIOpacity) ?? movingNode.addComponent(UIOpacity);
+    movingOpacity.opacity = 255;
     this.animating = true;
 
-    if (capturedGhost !== null) {
-      const opacity =
-        capturedGhost.getComponent(UIOpacity) ?? capturedGhost.addComponent(UIOpacity);
-      tween(capturedGhost)
-        .to(0.14, { scale: new Vec3(0.25, 0.25, 1) })
-        .call(() => capturedGhost.destroy())
-        .start();
-      tween(opacity).to(0.14, { opacity: 0 }).start();
+    if (result.captured !== null) {
+      const capturedNode = this.retiredPieceNodes.get(result.captured.id)?.node;
+      if (capturedNode !== undefined) {
+        capturedNode.active = true;
+        capturedNode.setScale(1, 1, 1);
+        const capturedOpacity =
+          capturedNode.getComponent(UIOpacity) ?? capturedNode.addComponent(UIOpacity);
+        capturedOpacity.opacity = 255;
+        tween(capturedNode)
+          .to(0.14, { scale: new Vec3(0.25, 0.25, 1) })
+          .call(() => this.releaseRetiredPiece(result.captured?.id ?? -1))
+          .start();
+        tween(capturedOpacity).to(0.14, { opacity: 0 }).start();
+      }
     }
 
-    tween(movingGhost)
+    tween(movingNode)
       .to(0.18, { position: new Vec3(destination.x, destination.y, 0) })
       .call(() => {
-        movingGhost.destroy();
         this.animating = false;
-        if (landedOpacity !== null) {
-          landedOpacity.opacity = 255;
-        }
         this.redrawSelection();
       })
       .start();
@@ -487,18 +639,35 @@ export class BoardView {
 
   private rebuildPieces(): void {
     for (const node of this.pieceNodes.values()) {
+      node.active = false;
       node.destroy();
     }
+    for (const retired of this.retiredPieceNodes.values()) {
+      retired.node.destroy();
+    }
+    for (const pool of this.piecePool.values()) {
+      for (const node of pool) {
+        node.destroy();
+      }
+    }
     this.pieceNodes.clear();
+    this.retiredPieceNodes.clear();
+    this.piecePool.clear();
+    this.renderedPieces.clear();
     if (this.piecesLayer === null) {
       this.rebuildAll();
       return;
     }
 
-    const tree = createBoardTree(this.currentBoardPosition(), this.layout, { flipped: this.flippedValue });
+    const position = this.currentBoardPosition();
+    const tree = createBoardTree(position, this.layout, { flipped: this.flippedValue });
     for (const spec of findBoardNodes(tree, 'Piece')) {
       this.materializeNode(spec, this.piecesLayer, null);
     }
+    for (const [id, state] of indexPieceRenderStates(position)) {
+      this.renderedPieces.set(id, state);
+    }
+    this.renderedFen = position.fen;
     this.redrawSelection();
   }
 }

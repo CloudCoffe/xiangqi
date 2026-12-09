@@ -44,8 +44,10 @@ declare module 'cc' {
     active: boolean;
     angle: number;
     readonly position: Vec3;
+    readonly scale: Vec3;
     constructor(name?: string);
     setPosition(x: number, y: number, z?: number): void;
+    setScale(x: number, y: number, z?: number): void;
     addChild(child: Node): void;
     removeAllChildren(): void;
     removeFromParent(): void;

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Runtime-built M1/M2 application shell.
  *
  * Boot.scene owns only Canvas/Camera. This is the one router for the F4 menu,
@@ -53,6 +53,7 @@ const PANEL = new Color(47, 31, 19, 225);
 const BUTTON = new Color(116, 67, 32, 255);
 const BACKGROUND_TOP = new Color(31, 22, 17, 255);
 const BACKGROUND_BOTTOM = new Color(13, 10, 8, 255);
+const PANEL_STROKE = new Color(166, 113, 54, 150);
 
 function ensureTransform(node: Node, width: number, height: number): UITransform {
   const current = node.getComponent(UITransform);
@@ -333,9 +334,10 @@ export class GameShell {
         fen: position.fen,
       };
     }
+    // GameHudModel publishes synchronously; the subscription above is the only
+    // board synchronization path, so a move never reconciles the board twice.
     const result = this.hud.playMove(move);
     if (result.ok) {
-      this.board.setPosition(this.hud.state.position);
       this.persistPveReplaySave();
     }
     return result;
@@ -394,7 +396,7 @@ export class GameShell {
     this.panel.fillColor = PANEL;
     this.panel.roundRect(-panelWidth / 2, -panelHeight / 2, panelWidth, panelHeight, 22);
     this.panel.fill();
-    this.panel.strokeColor = new Color(166, 113, 54, 150);
+    this.panel.strokeColor = PANEL_STROKE;
     this.panel.lineWidth = 2;
     this.panel.roundRect(-panelWidth / 2, -panelHeight / 2, panelWidth, panelHeight, 22);
     this.panel.stroke();

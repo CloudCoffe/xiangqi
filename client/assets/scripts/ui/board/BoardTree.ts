@@ -64,6 +64,26 @@ function squareName(square: number): string {
   return String(square).padStart(2, '0');
 }
 
+export interface PieceNodeNameInput {
+  readonly id: number;
+  readonly kind: PieceKind;
+  readonly side: Side;
+  readonly sq: number;
+}
+
+export function pieceNodeNameFromSquare(
+  id: number,
+  kind: PieceKind,
+  side: Side,
+  sq: number,
+): string {
+  return `Piece_${id}_${squareName(sq)}_${side === 0 ? 'Red' : 'Black'}_${PIECE_NAMES[kind]}`;
+}
+
+export function pieceNodeName(piece: PieceNodeNameInput): string {
+  return pieceNodeNameFromSquare(piece.id, piece.kind, piece.side, piece.sq);
+}
+
 function pointNode(
   name: string,
   kind: BoardTreeKind,
@@ -108,7 +128,7 @@ export function createBoardTree(
     .map((piece): BoardTreeNode => {
       const point = layout.pointForSquare(piece.sq, flipped);
       return {
-        name: `Piece_${piece.id}_${squareName(piece.sq)}_${piece.side === 0 ? 'Red' : 'Black'}_${PIECE_NAMES[piece.kind]}`,
+        name: pieceNodeName(piece),
         kind: 'Piece',
         x: point.x,
         y: point.y,
