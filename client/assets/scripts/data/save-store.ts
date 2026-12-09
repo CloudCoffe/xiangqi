@@ -15,6 +15,8 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+export const DEFAULT_SAVE_STORAGE_KEY = 'xq:saves';
+
 export interface DurableSaveStoreOptions {
   storage: KeyValueStorage;
   storageKey?: string;
@@ -185,7 +187,7 @@ export class DurableSaveStore implements SaveStore {
 
   constructor(options: DurableSaveStoreOptions) {
     this.storage = options.storage;
-    this.storageKey = options.storageKey ?? 'xq:saves';
+    this.storageKey = options.storageKey ?? DEFAULT_SAVE_STORAGE_KEY;
     this.capacity = Math.max(1, Math.floor(options.capacity ?? 20));
     this.titleFor = options.titleFor ?? ((game) => game.id);
     this.now = options.now ?? (() => Date.now());
@@ -255,6 +257,21 @@ export class DurableSaveStore implements SaveStore {
     if (!this.persist()) {
       this.records.set(id, previous);
     }
+  }
+
+  /** Clear persistent bytes and the in-process index as one visible operation. */
+  clear(): boolean {
+    try {
+      this.storage.removeItem(this.storageKey);
+      if (this.storage.getItem(this.storageKey) !== null) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    this.records = new Map();
+    this.nextSequence = 1;
+    return true;
   }
 
   latest(): SaveGame | null {

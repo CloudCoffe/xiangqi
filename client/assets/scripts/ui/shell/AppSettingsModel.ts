@@ -116,12 +116,17 @@ function cloneState(settings: AppSettings, clearConfirmationPending: boolean): A
 
 export class AppSettingsModel {
   readonly storage: KeyValueStorage;
+  private readonly clearAdditionalData: (() => boolean) | null;
   private settings: AppSettings;
   private clearPending = false;
   private readonly listeners = new Set<(state: AppSettingsState) => void>();
 
-  constructor(storage: KeyValueStorage) {
+  constructor(
+    storage: KeyValueStorage,
+    options: { readonly clearAdditionalData?: () => boolean } = {},
+  ) {
     this.storage = storage;
+    this.clearAdditionalData = options.clearAdditionalData ?? null;
     this.settings = this.load();
   }
 
@@ -191,7 +196,22 @@ export class AppSettingsModel {
     if (!this.clearPending) {
       return false;
     }
-    this.removeOwnedKeys();
+    const ownedKeys = this.snapshotOwnedKeys();
+    if (ownedKeys === null || !this.removeOwnedKeys(ownedKeys)) {
+      return false;
+    }
+    if (this.clearAdditionalData !== null) {
+      let cleared = false;
+      try {
+        cleared = this.clearAdditionalData();
+      } catch {
+        cleared = false;
+      }
+      if (!cleared) {
+        this.restoreOwnedKeys(ownedKeys);
+        return false;
+      }
+    }
     this.settings = { ...DEFAULT_APP_SETTINGS };
     this.clearPending = false;
     this.publish();
@@ -236,20 +256,45 @@ export class AppSettingsModel {
     }
   }
 
-  private removeOwnedKeys(): void {
+  private snapshotOwnedKeys(): Map<string, string> | null {
+    const owned = new Map<string, string>();
     try {
-      const owned: string[] = [];
       for (let index = 0; index < this.storage.length; index += 1) {
         const key = this.storage.key(index);
         if (key !== null && key.startsWith(OWNED_STORAGE_PREFIX)) {
-          owned.push(key);
+          const value = this.storage.getItem(key);
+          if (value === null) {
+            return null;
+          }
+          owned.set(key, value);
         }
       }
-      for (const key of owned) {
+    } catch {
+      return null;
+    }
+    return owned;
+  }
+
+  private removeOwnedKeys(owned: ReadonlyMap<string, string>): boolean {
+    try {
+      for (const key of owned.keys()) {
         this.storage.removeItem(key);
       }
+      return true;
     } catch {
-      // Clear remains best-effort; the model still resets to safe defaults.
+      this.restoreOwnedKeys(owned);
+      return false;
+    }
+  }
+
+  private restoreOwnedKeys(owned: ReadonlyMap<string, string>): void {
+    try {
+      for (const [key, value] of owned) {
+        this.storage.setItem(key, value);
+      }
+    } catch {
+      // A failed backend may also reject rollback. Keep the confirmation
+      // pending so the caller never reports a successful clear.
     }
   }
 

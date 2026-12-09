@@ -16,7 +16,7 @@ import {
   UITransform,
   view,
 } from 'cc';
-import type { AiEngine, Move, SaveGame, SaveStore } from '../core/types';
+import type { AiEngine, Move, SaveGame } from '../core/types';
 import { SimpleAi } from '../ai/simple-ai';
 import { defaultEndgameCatalog } from '../data/endgames';
 import { DurableSaveStore } from '../data/save-store';
@@ -117,7 +117,7 @@ export class GameShell {
   readonly flow: EndgameFlowModel;
   readonly aiTurn: AiTurnController;
   private readonly aiEngine: AiEngine;
-  private readonly saveStore: SaveStore;
+  private readonly saveStore: DurableSaveStore;
   private replayAvailabilityValue: ReplaySaveAvailability;
   private readonly background: Graphics;
   private readonly gameScreen: Node;
@@ -175,6 +175,7 @@ export class GameShell {
           dependency: this.replayAvailabilityValue.reason,
         },
       },
+      clearAdditionalData: () => this.clearReplayData(),
     });
     this.hud = this.app.hud;
     this.aiEngine = options.ai ?? new SimpleAi();
@@ -278,8 +279,9 @@ export class GameShell {
     this.unsubscribeSettings = this.app.settings.subscribe(() => {
       const state = this.app.state;
       this.applyBoardSettings(state.settings.boardFlipped);
-      this.menuView.render(state.modes, state.settings);
-      this.settingsView.render(state.settings);
+      this.refreshModeCapabilities();
+      this.menuView.render(this.app.state.modes, this.app.state.settings);
+      this.settingsView.render(this.app.state.settings);
       this.syncAiTurnUi();
     });
     this.unsubscribeFlow = this.flow.subscribe((state) => this.renderEndgame(state));
@@ -305,12 +307,17 @@ export class GameShell {
    */
   openReplay(record: SaveGame): ReplayTimelineState | null {
     this.aiTurn.cancel('replay');
-    const availability = inspectReplaySave(record, this.adapter);
-    if (!availability.available) {
-      this.flow.openReplay(record, () => undefined);
+    const persisted = this.saveStore.load(record.id);
+    if (persisted === null) {
+      this.refreshModeCapabilities();
       return null;
     }
-    const model = new ReplayTimelineModel(record, this.adapter);
+    const availability = inspectReplaySave(persisted, this.adapter);
+    if (!availability.available) {
+      this.flow.openReplay(persisted, () => undefined);
+      return null;
+    }
+    const model = new ReplayTimelineModel(persisted, this.adapter);
     this.replayUnsubscribe?.();
     this.replayModel = model;
     this.replayModeValue = true;
@@ -334,6 +341,16 @@ export class GameShell {
     this.replayUnsubscribe = model.subscribe(render);
     render(model.state);
     return model.state;
+  }
+
+  /** Direct replay load seam; a cleared save id always resolves to not-found. */
+  loadReplay(id: string): ReplayTimelineState | null {
+    const record = this.saveStore.load(id);
+    if (record === null) {
+      this.refreshModeCapabilities();
+      return null;
+    }
+    return this.openReplay(record);
   }
 
   /** Return the board and HUD to the unchanged live session. */
@@ -643,6 +660,17 @@ export class GameShell {
         dependency: this.replayAvailabilityValue.reason,
       },
     });
+  }
+
+  private clearReplayData(): boolean {
+    if (!this.saveStore.clear()) {
+      return false;
+    }
+    this.replayUnsubscribe?.();
+    this.replayUnsubscribe = null;
+    this.replayModel = null;
+    this.replayModeValue = false;
+    return true;
   }
 
   private persistPveReplaySave(): void {

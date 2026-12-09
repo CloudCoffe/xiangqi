@@ -66,6 +66,8 @@ export interface FrontendAppOptions {
   readonly storage: KeyValueStorage;
   readonly now?: () => number;
   readonly capabilities?: Partial<FrontendModeCapabilities>;
+  /** Clear non-settings app state, such as replay saves, during clear-data. */
+  readonly clearAdditionalData?: () => boolean;
 }
 
 export interface FrontendAppState {
@@ -95,7 +97,9 @@ export class FrontendAppModel {
       endgame: options.capabilities?.endgame ?? DEFAULT_CAPABILITIES.endgame,
       replay: options.capabilities?.replay ?? DEFAULT_CAPABILITIES.replay,
     };
-    this.settings = new AppSettingsModel(options.storage);
+    this.settings = new AppSettingsModel(options.storage, {
+      clearAdditionalData: options.clearAdditionalData,
+    });
     this.hud = new GameHudModel(
       adapter,
       options.now === undefined
