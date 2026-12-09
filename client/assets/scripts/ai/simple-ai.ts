@@ -118,32 +118,7 @@ export class SimpleAi implements AiEngine {
   }
 
   async init(): Promise<void> {
-    if (this.disposed) {
-      throw new Error('AI engine has been disposed');
-    }
-    if (this.pikafish !== null) {
-      return;
-    }
-    if (this.initPromise !== null) {
-      return this.initPromise;
-    }
-    const attempt = (async (): Promise<void> => {
-      const backend = new PikafishEngine({
-        loadResources: this.pikafishOptions.loadResources,
-        createTransport: this.pikafishOptions.createTransport,
-        startupTimeoutMs: this.pikafishOptions.startupTimeoutMs,
-      });
-      this.pikafish = backend;
-      await backend.init();
-    })();
-    this.initPromise = attempt;
-    try {
-      await attempt;
-    } finally {
-      if (this.initPromise === attempt) {
-        this.initPromise = null;
-      }
-    }
+    await this.ensureInitialized();
   }
 
   async bestMove(p: Position, o: AiOptions): Promise<Move> {
@@ -153,7 +128,7 @@ export class SimpleAi implements AiEngine {
     if (this.disposed) {
       throw new Error('AI engine has been disposed');
     }
-    await this.init();
+    await this.ensureInitialized(o.signal);
     if (o.signal !== undefined && o.signal.aborted) {
       throw makeAbortError();
     }
@@ -172,6 +147,12 @@ export class SimpleAi implements AiEngine {
     if (backend !== null && backend.available) {
       try {
         const uci = await backend.bestMove(p.fen, timeMs, o.signal, profile.depth);
+        if (o.signal !== undefined && o.signal.aborted) {
+          throw makeAbortError();
+        }
+        if (this.disposed) {
+          throw new Error('AI engine has been disposed');
+        }
         if (uci !== null) {
           const parsed = parseUciMove(uci);
           const legal = matchingLegalMove(parsed, legalMoves);
@@ -210,6 +191,38 @@ export class SimpleAi implements AiEngine {
   /** Allows hosts/tests to await the process reaping that dispose() starts. */
   whenClosed(): Promise<void> {
     return this.pikafish?.whenClosed() ?? Promise.resolve();
+  }
+
+  private async ensureInitialized(signal?: AbortSignal): Promise<void> {
+    if (this.disposed) {
+      throw new Error('AI engine has been disposed');
+    }
+    const backend = this.pikafish ?? new PikafishEngine({
+      loadResources: this.pikafishOptions.loadResources,
+      createTransport: this.pikafishOptions.createTransport,
+      startupTimeoutMs: this.pikafishOptions.startupTimeoutMs,
+    });
+    this.pikafish = backend;
+    if (backend.available) {
+      return;
+    }
+
+    if (this.initPromise !== null) {
+      await backend.init(signal);
+      return;
+    }
+
+    const attempt = (async (): Promise<void> => {
+      await backend.init(signal);
+    })();
+    this.initPromise = attempt;
+    try {
+      await attempt;
+    } finally {
+      if (this.initPromise === attempt) {
+        this.initPromise = null;
+      }
+    }
   }
 
   private randomLegalMove(legalMoves: readonly Move[], randomPool: number): Move {

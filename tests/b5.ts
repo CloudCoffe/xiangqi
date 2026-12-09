@@ -63,6 +63,29 @@ function isPidRunning(pid: number): boolean {
   }
 }
 
+async function waitForPid(ai: SimpleAi, label: string): Promise<number> {
+  const deadline = Date.now() + 1000;
+  while (Date.now() < deadline) {
+    const pid = ai.processId;
+    if (pid !== null) {
+      return pid;
+    }
+    await delay(10);
+  }
+  throw new Error('assertion failed: ' + label + ' starts a process');
+}
+
+function forceKill(pid: number): void {
+  if (!isPidRunning(pid)) {
+    return;
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // The test is already finished with this process if it exited in a race.
+  }
+}
+
 async function expectAbort(promise: Promise<unknown>, label: string): Promise<void> {
   let caught: unknown = null;
   try {
@@ -164,6 +187,76 @@ async function testAbort(): Promise<void> {
   await ai.whenClosed();
 }
 
+async function testAbortDuringStartup(): Promise<void> {
+  const ai = makeAi(fakeResources({
+    B5_UCI_STARTUP_DELAY_MS: '5000',
+  }));
+  const controller = new AbortController();
+  const pending = ai.bestMove(engine.initial(), {
+    level: 1,
+    timeMs: 10000,
+    signal: controller.signal,
+  });
+  const pid = await waitForPid(ai, 'startup abort fixture');
+  try {
+    controller.abort();
+    await expectAbort(pending, 'AbortSignal during UCI startup');
+    assert(!isPidRunning(pid), 'startup cancellation terminates and reaps the process');
+  } finally {
+    forceKill(pid);
+    ai.dispose();
+    await ai.whenClosed();
+  }
+}
+
+async function testRepeatedSearchCleanup(): Promise<void> {
+  const backend = new PikafishEngine({
+    loadResources: async () => fakeResources({
+      B5_UCI_MODE: 'slow',
+      B5_UCI_DELAY_MS: '5000',
+    }),
+    createTransport: createNodePikafishTransport,
+    startupTimeoutMs: 2000,
+  });
+  const pids: number[] = [];
+  try {
+    assert(await backend.init(), 'repeat fixture completes first UCI startup');
+    const firstPid = backend.processId;
+    assert(firstPid !== null, 'repeat fixture exposes its first process id');
+    if (firstPid !== null) {
+      pids.push(firstPid);
+    }
+
+    let timeoutError: unknown = null;
+    try {
+      await backend.bestMove(engine.initial().fen, 60);
+    } catch (error) {
+      timeoutError = error;
+    }
+    assert(timeoutError instanceof UciTimeoutError, 'first search times out');
+    assert(firstPid !== null && !isPidRunning(firstPid), 'first timed-out process is reaped');
+
+    assert(await backend.init(), 'engine restarts after a timed-out search');
+    const secondPid = backend.processId;
+    assert(secondPid !== null, 'repeat fixture exposes its second process id');
+    if (secondPid !== null) {
+      pids.push(secondPid);
+    }
+
+    const controller = new AbortController();
+    const pending = backend.bestMove(engine.initial().fen, 5000, controller.signal);
+    setTimeout(() => controller.abort(), 40);
+    await expectAbort(pending, 'abort after an engine restart');
+    assert(secondPid !== null && !isPidRunning(secondPid), 'restarted process is reaped after abort');
+  } finally {
+    backend.dispose();
+    await backend.whenClosed();
+    for (const pid of pids) {
+      forceKill(pid);
+    }
+  }
+}
+
 async function testDispose(): Promise<void> {
   const ai = makeAi(fakeResources({
     B5_UCI_MODE: 'slow',
@@ -209,6 +302,8 @@ async function main(): Promise<void> {
   await testFiveFixedPositions();
   await testTimeout();
   await testAbort();
+  await testAbortDuringStartup();
+  await testRepeatedSearchCleanup();
   await testDispose();
   await testUnavailableFallback();
   await delay(0);
