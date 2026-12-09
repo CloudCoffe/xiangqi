@@ -6,6 +6,7 @@ vi.mock('cc', async () => await import('./fixtures/fake-cocos'));
 import { SimpleAi } from '../assets/scripts/ai/simple-ai';
 import { FakeRuleEngine } from '../assets/scripts/core/rule-engine';
 import type { AiEngine, AiOptions, Move, Position } from '../assets/scripts/core/types';
+import { defaultEndgameCatalog } from '../assets/scripts/data/endgames';
 import { DurableSaveStore } from '../assets/scripts/data/save-store';
 import { GameShell } from '../assets/scripts/ui/GameShell';
 import {
@@ -69,7 +70,11 @@ async function settle(): Promise<void> {
 
 function setup(level: AiDifficulty = 3) {
   const storage = new MemoryKeyValueStorage();
-  const adapter = createCoreGameAdapter({ engine: new FakeRuleEngine(), now: () => 0 });
+  const adapter = createCoreGameAdapter({
+    engine: new FakeRuleEngine(),
+    endgames: defaultEndgameCatalog(),
+    now: () => 0,
+  });
   const ai = new DeferredAi();
   const shell = new GameShell(
     new Node('Canvas') as unknown as CocosNode,
@@ -167,6 +172,44 @@ describe('GameShell AI turn integration', () => {
     expect(harness.shell.app.route).toBe('menu');
     expect(harness.shell.hud.state.moveCount).toBe(1);
     expect(harness.shell.board.interactionEnabled).toBe(false);
+    harness.shell.dispose();
+  });
+
+  it('does not start PvE AI from an endgame decline-draw command', async () => {
+    const harness = setup();
+    harness.shell.app.backToMenu();
+    await vi.waitFor(
+      () => {
+        const endgame = harness.shell.app.state.modes.find((entry) => entry.id === 'endgame');
+        expect(endgame?.available).toBe(true);
+      },
+      { timeout: 1_000, interval: 10 },
+    );
+
+    expect(harness.shell.app.enterMode('endgame')).toBe(true);
+    expect(harness.shell.flow.selectLevel('level-01')).toBe(true);
+    expect(harness.shell.flow.startSelected()).toBe(true);
+    expect(harness.shell.app.route).toBe('endgame');
+
+    const redMove = harness.shell.hud.legalMoves()[0];
+    expect(redMove).toBeDefined();
+    if (redMove === undefined) {
+      throw new Error('level-01 has no legal Red move');
+    }
+    expect(harness.shell.playMove(redMove).ok).toBe(true);
+    expect(harness.shell.hud.state.sideToMove).toBe(1);
+
+    const beforeDecline = harness.shell.hud.state;
+    expect(harness.shell.executeGameCommand('offer-draw')).toBe(true);
+    expect(harness.shell.executeGameCommand('decline-draw')).toBe(true);
+    await nextTask();
+
+    expect(harness.ai.calls).toHaveLength(0);
+    expect(harness.shell.aiTurn.state.thinking).toBe(false);
+    expect(harness.shell.app.route).toBe('endgame');
+    expect(harness.shell.hud.state.position.fen).toBe(beforeDecline.position.fen);
+    expect(harness.shell.hud.state.moveCount).toBe(beforeDecline.moveCount);
+    expect(harness.shell.board.interactionEnabled).toBe(true);
     harness.shell.dispose();
   });
 

@@ -42,6 +42,8 @@ export interface AiTurnControllerOptions {
   /** Derive the search budget from the same selected level by default. */
   readonly timeMs?: (level: AiTurnLevel) => number;
   readonly enabled?: boolean;
+  /** Route boundary shared by every request entry point. */
+  readonly canStart?: () => boolean;
   readonly onMoveCommitted?: (outcome: CoreMoveOutcome) => void;
   readonly logger?: Pick<Console, 'warn'>;
 }
@@ -80,6 +82,7 @@ export class AiTurnController {
   private readonly level: () => AiTurnLevel;
   private readonly timeMs: (level: AiTurnLevel) => number;
   private readonly enabled: boolean;
+  private readonly canStart: () => boolean;
   private readonly onMoveCommitted: ((outcome: CoreMoveOutcome) => void) | undefined;
   private readonly logger: Pick<Console, 'warn'>;
   private readonly listeners = new Set<(state: AiTurnState) => void>();
@@ -95,6 +98,7 @@ export class AiTurnController {
     this.level = options.level;
     this.timeMs = options.timeMs ?? ((level) => difficultyProfile(level).timeMs);
     this.enabled = options.enabled ?? true;
+    this.canStart = options.canStart ?? (() => true);
     this.onMoveCommitted = options.onMoveCommitted;
     this.logger = options.logger ?? console;
   }
@@ -138,7 +142,7 @@ export class AiTurnController {
 
   /** Start one AI turn when the canonical HUD is active on Black to move. */
   requestIfReady(): void {
-    if (!this.enabled || this.disposed || this.stateValue.thinking) {
+    if (!this.enabled || this.disposed || !this.canStart() || this.stateValue.thinking) {
       return;
     }
     if (this.activeGeneration !== null) {

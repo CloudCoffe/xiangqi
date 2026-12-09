@@ -183,6 +183,7 @@ export class GameShell {
       ai: this.aiEngine,
       level: () => this.app.settings.state.aiDifficulty,
       enabled: options.autoAi ?? true,
+      canStart: () => this.app.route === 'pve',
       onMoveCommitted: (outcome) => {
         if (outcome.ok) {
           this.persistPveReplaySave();
