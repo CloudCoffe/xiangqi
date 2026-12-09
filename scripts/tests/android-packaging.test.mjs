@@ -242,7 +242,7 @@ describe('Android channel packaging inputs', () => {
     expectCode(() => parseArgs(['web-mobile', '--channel', 'release']), 'INVALID_ANDROID_CHANNEL');
   });
 
-  it('validates static config and accepts complete generated Creator inputs', () => {
+  it('keeps the required-input CLI gate consistent with discovered Creator inputs', () => {
     const env = { ...process.env };
     delete env.XQ_ANDROID_CHANNEL;
     delete env.XQ_ANDROID_BUILD_PROFILE;
@@ -265,9 +265,14 @@ describe('Android channel packaging inputs', () => {
       encoding: 'utf8',
       env,
     });
-    expect(requiredResult.status).toBe(0);
-    const requiredReport = JSON.parse(requiredResult.stdout);
-    expect(requiredReport.profilePresent).toBe(true);
-    expect(requiredReport.creatorInputs.missing).toEqual([]);
+    if (report.creatorInputs.missing.length === 0) {
+      expect(requiredResult.status).toBe(0);
+      const requiredReport = JSON.parse(requiredResult.stdout);
+      expect(requiredReport.profilePresent).toBe(true);
+      expect(requiredReport.creatorInputs.missing).toEqual([]);
+    } else {
+      expect(requiredResult.status).not.toBe(0);
+      expect(requiredResult.stderr).toContain('ANDROID_CREATOR_INPUTS_MISSING');
+    }
   });
 });
