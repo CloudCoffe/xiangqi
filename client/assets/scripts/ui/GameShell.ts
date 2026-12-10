@@ -17,6 +17,10 @@ import {
   view,
 } from 'cc';
 import type { AiEngine, Move, SaveGame } from '../core/types';
+import {
+  createAndroidPikafishTransport,
+  loadAndroidPikafishResources,
+} from '../ai/android-pikafish';
 import { SimpleAi } from '../ai/simple-ai';
 import { defaultEndgameCatalog } from '../data/endgames';
 import { DurableSaveStore } from '../data/save-store';
@@ -180,7 +184,11 @@ export class GameShell {
       clearAdditionalData: () => this.clearReplayData(),
     });
     this.hud = this.app.hud;
-    this.aiEngine = options.ai ?? new SimpleAi();
+    this.aiEngine = options.ai ?? new SimpleAi(undefined, {
+      loadResources: loadAndroidPikafishResources,
+      createTransport: createAndroidPikafishTransport,
+      startupTimeoutMs: 5_000,
+    });
     this.aiTurn = new AiTurnController({
       hud: this.hud,
       ai: this.aiEngine,

@@ -20,6 +20,10 @@
 -keep public class com.cocos.** { *; }
 -dontwarn com.cocos.**
 
+# JNI exports and Java reflection both use these exact names.
+-keep class com.pikafish.androidso.PikafishUtils { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+
 # Proguard Apache HTTP for release
 -keep class org.apache.http.** { *; }
 -dontwarn org.apache.http.**
