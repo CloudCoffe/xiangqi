@@ -41,6 +41,8 @@ export interface AiTurnControllerOptions {
   readonly level: () => AiTurnLevel;
   /** Derive the search budget from the same selected level by default. */
   readonly timeMs?: (level: AiTurnLevel) => number;
+  /** Minimum visible thinking delay before the AI starts its search. */
+  readonly minThinkMs?: number;
   readonly enabled?: boolean;
   /** Route boundary shared by every request entry point. */
   readonly canStart?: () => boolean;
@@ -54,6 +56,8 @@ export interface AiTurnControllerOptions {
  * are capped at the existing 600 ms level-2 budget instead of 1.2-3 s.
  */
 export const AI_TURN_MAX_TIME_MS = 600;
+/** Prevent a nearly instant reply from hiding the human move animation. */
+export const AI_TURN_MIN_THINK_MS = 700;
 
 const IDLE_STATE: AiTurnState = Object.freeze({
   thinking: false,
@@ -81,6 +85,7 @@ export class AiTurnController {
   private readonly ai: Pick<AiEngine, 'bestMove'>;
   private readonly level: () => AiTurnLevel;
   private readonly timeMs: (level: AiTurnLevel) => number;
+  private readonly minThinkMs: number;
   private readonly enabled: boolean;
   private readonly canStart: () => boolean;
   private readonly onMoveCommitted: ((outcome: CoreMoveOutcome) => void) | undefined;
@@ -97,6 +102,7 @@ export class AiTurnController {
     this.ai = options.ai;
     this.level = options.level;
     this.timeMs = options.timeMs ?? ((level) => difficultyProfile(level).timeMs);
+    this.minThinkMs = Math.max(0, Math.floor(options.minThinkMs ?? AI_TURN_MIN_THINK_MS));
     this.enabled = options.enabled ?? true;
     this.canStart = options.canStart ?? (() => true);
     this.onMoveCommitted = options.onMoveCommitted;
@@ -206,11 +212,11 @@ export class AiTurnController {
     let failure: string | null = null;
     let committed: Move | null = null;
     try {
-      // Give the host a macrotask to paint the published thinking state before
-      // SimpleAi enters its synchronous offline fallback search.
-      await this.yieldBeforeBestMove();
-      if (!this.isCurrent(token, controller, position)) {
-        return;
+      if (this.minThinkMs > 0) {
+        await this.waitForThinking(this.minThinkMs, controller);
+        if (!this.isCurrent(token, controller, position)) {
+          return;
+        }
       }
       const candidate = await this.ai.bestMove(position, {
         level,
@@ -298,9 +304,21 @@ export class AiTurnController {
     );
   }
 
-  private yieldBeforeBestMove(): Promise<void> {
+  private waitForThinking(milliseconds: number, controller: AbortControllerLike): Promise<void> {
     return new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
+      let settled = false;
+      const finish = (): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = (): void => finish();
+      const timer = setTimeout(finish, milliseconds);
+      controller.signal.addEventListener('abort', onAbort, { once: true });
     });
   }
 

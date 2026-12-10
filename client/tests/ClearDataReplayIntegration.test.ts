@@ -48,7 +48,7 @@ function createShell(storage: MemoryKeyValueStorage): GameShell {
     new Node('Canvas') as unknown as CocosNode,
     adapter,
     storage,
-    { ai: new FixedBlackAi() },
+    { ai: new FixedBlackAi(), aiMinThinkMs: 0 },
   );
 }
 

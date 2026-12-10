@@ -23,7 +23,7 @@ import { DurableSaveStore } from '../data/save-store';
 import type { SelectionState } from './board/BoardInteraction';
 import { BoardView } from './board/BoardView';
 import { AI_DIFFICULTY_LABELS, type KeyValueStorage } from './shell/AppSettingsModel';
-import { AiTurnController } from './shell/AiTurnController';
+import { AI_TURN_MIN_THINK_MS, AiTurnController } from './shell/AiTurnController';
 import type { CoreGameAdapter, CoreMoveOutcome } from './shell/CoreGameAdapter';
 import { createCoreGameAdapter } from './shell/CoreGameAdapter';
 import { EndgameFlowModel, type EndgameFlowState } from './shell/EndgameFlowModel';
@@ -106,6 +106,8 @@ export interface GameShellOptions {
   readonly autoAi?: boolean;
   /** Inject a test or platform-specific frozen AiEngine implementation. */
   readonly ai?: AiEngine;
+  /** Minimum delay before a PvE AI reply; set 0 in deterministic tests. */
+  readonly aiMinThinkMs?: number;
 }
 
 export class GameShell {
@@ -183,6 +185,7 @@ export class GameShell {
       hud: this.hud,
       ai: this.aiEngine,
       level: () => this.app.settings.state.aiDifficulty,
+      minThinkMs: options.aiMinThinkMs ?? AI_TURN_MIN_THINK_MS,
       enabled: options.autoAi ?? true,
       canStart: () => this.app.route === 'pve',
       onMoveCommitted: (outcome) => {

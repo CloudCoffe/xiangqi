@@ -68,7 +68,7 @@ async function settle(): Promise<void> {
   }
 }
 
-function setup(level: AiDifficulty = 3) {
+function setup(level: AiDifficulty = 3, aiMinThinkMs = 0) {
   const storage = new MemoryKeyValueStorage();
   const adapter = createCoreGameAdapter({
     engine: new FakeRuleEngine(),
@@ -80,7 +80,7 @@ function setup(level: AiDifficulty = 3) {
     new Node('Canvas') as unknown as CocosNode,
     adapter,
     storage,
-    { ai },
+    { ai, aiMinThinkMs },
   );
   shell.app.settings.setAiDifficulty(level);
   expect(shell.app.enterMode('pve')).toBe(true);
@@ -91,7 +91,7 @@ describe('GameShell AI turn integration', () => {
   beforeEach(() => resetFakeCocosStats());
 
   it('locks the board and shows the selected difficulty before AI starts', async () => {
-    const harness = setup(4);
+    const harness = setup(4, 40);
     expect(harness.shell.playMove({ from: 64, to: 46 }).ok).toBe(true);
 
     expect(harness.shell.aiTurn.state.thinking).toBe(true);
@@ -103,7 +103,7 @@ describe('GameShell AI turn integration', () => {
     const savedDuringThinking = new DurableSaveStore({ storage: harness.storage }).latest();
     expect(savedDuringThinking?.moves).toEqual([{ from: 64, to: 46 }]);
 
-    await nextTask();
+    await new Promise<void>((resolve) => setTimeout(resolve, 55));
     expect(harness.ai.calls).toHaveLength(1);
     expect(harness.ai.calls[0].options.level).toBe(4);
     harness.ai.resolveNext(harness.shell.hud.legalMoves()[0]);

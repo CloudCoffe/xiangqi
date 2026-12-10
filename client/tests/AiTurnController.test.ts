@@ -3,6 +3,7 @@ import { FakeRuleEngine } from '../assets/scripts/core/rule-engine';
 import type { AiEngine, AiOptions, Move, Position } from '../assets/scripts/core/types';
 import {
   AI_TURN_MAX_TIME_MS,
+  AI_TURN_MIN_THINK_MS,
   AiTurnController,
   type AiTurnLevel,
 } from '../assets/scripts/ui/shell/AiTurnController';
@@ -60,7 +61,7 @@ async function settle(): Promise<void> {
   }
 }
 
-function setup(initialLevel: AiTurnLevel = 3, requestedTimeMs = 77) {
+function setup(initialLevel: AiTurnLevel = 3, requestedTimeMs = 77, minThinkMs = 0) {
   const engine = new FakeRuleEngine();
   const adapter = createCoreGameAdapter({ engine, now: () => 0 });
   const hud = new GameHudModel(adapter, { autoStart: false, now: () => 0 });
@@ -74,6 +75,7 @@ function setup(initialLevel: AiTurnLevel = 3, requestedTimeMs = 77) {
     ai,
     level: () => level.value,
     timeMs: () => requestedTimeMs,
+    minThinkMs,
     logger,
     onMoveCommitted,
   });
@@ -90,8 +92,28 @@ function firstHumanMove(hud: GameHudModel) {
 }
 
 describe('AiTurnController', () => {
+  it('keeps the thinking state visible before starting the AI reply', async () => {
+    const harness = setup(3, 77, 40);
+    const human = firstHumanMove(harness.hud);
+    const aiMove = harness.hud.legalMoves()[0];
+
+    expect(AI_TURN_MIN_THINK_MS).toBe(700);
+    harness.controller.notifyHumanMove(human);
+    expect(harness.controller.state.thinking).toBe(true);
+    expect(harness.ai.calls).toHaveLength(0);
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 15));
+    expect(harness.ai.calls).toHaveLength(0);
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    expect(harness.ai.calls).toHaveLength(1);
+    harness.ai.resolveNext(aiMove);
+    await settle();
+    expect(harness.hud.state.moveCount).toBe(2);
+  });
+
   it('publishes thinking before yielding, then plays one canonical Black move', async () => {
-    const harness = setup(5);
+    const harness = setup(5, 77, 25);
     const human = firstHumanMove(harness.hud);
     const aiMove = harness.hud.legalMoves()[0];
 
@@ -99,7 +121,7 @@ describe('AiTurnController', () => {
     expect(harness.controller.state.thinking).toBe(true);
     expect(harness.ai.calls).toHaveLength(0);
 
-    await nextTask();
+    await new Promise<void>((resolve) => setTimeout(resolve, 35));
     expect(harness.ai.calls).toHaveLength(1);
     expect(harness.ai.calls[0].options).toMatchObject({ level: 5, timeMs: 77 });
 
