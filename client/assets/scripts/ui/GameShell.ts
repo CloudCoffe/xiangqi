@@ -187,8 +187,15 @@ export class GameShell {
     this.aiEngine = options.ai ?? new SimpleAi(undefined, {
       loadResources: loadAndroidPikafishResources,
       createTransport: createAndroidPikafishTransport,
-      startupTimeoutMs: 5_000,
+      startupTimeoutMs: 15_000,
     });
+    if (options.ai === undefined) {
+      // Load native resources and finish the UCI/NNUE handshake while the user
+      // is still in the menu, so a difficult level's first reply is not spent
+      // booting the engine or falls back because startup exceeded its search
+      // window.
+      void this.aiEngine.init().catch(() => undefined);
+    }
     this.aiTurn = new AiTurnController({
       hud: this.hud,
       ai: this.aiEngine,

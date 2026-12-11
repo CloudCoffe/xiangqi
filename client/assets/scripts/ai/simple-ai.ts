@@ -38,6 +38,13 @@ export const AI_DIFFICULTIES: Readonly<Record<1 | 2 | 3 | 4 | 5, AiDifficultyPro
   5: { level: 5, timeMs: 3000, depth: 20, fallbackDepth: 5, randomPool: 1 },
 };
 
+/**
+ * The heuristic fallback searches synchronously on the UI thread. Keep that
+ * path bounded even when a stronger Pikafish profile is selected; the native
+ * engine remains free to use the full profile budget.
+ */
+export const AI_FALLBACK_MAX_TIME_MS = 600;
+
 export function difficultyProfile(level: 1 | 2 | 3 | 4 | 5): AiDifficultyProfile {
   return AI_DIFFICULTIES[level];
 }
@@ -197,7 +204,10 @@ export class SimpleAi implements AiEngine {
 
     const fallback = selectFallbackMove(this.engine, p, legalMoves, {
       profile,
-      timeMs: Math.max(0, deadline - Date.now()),
+      timeMs: Math.min(
+        AI_FALLBACK_MAX_TIME_MS,
+        Math.max(0, deadline - Date.now()),
+      ),
       random: this.random,
       signal: o.signal,
     });

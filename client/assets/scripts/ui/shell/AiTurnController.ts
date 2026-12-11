@@ -51,11 +51,13 @@ export interface AiTurnControllerOptions {
 }
 
 /**
- * Keep one synchronous offline fallback search below the longest acceptable
- * main-thread pause. Level 1 still uses its native 300 ms profile; levels 3-5
- * are capped at the existing 600 ms level-2 budget instead of 1.2-3 s.
+ * Absolute safety ceiling for one turn. The selected difficulty profile owns
+ * the real budget; this only prevents an injected/buggy caller from freezing
+ * the UI indefinitely. The native Pikafish path can spend the full 2-3 seconds
+ * used by the upper levels, while SimpleAi separately caps its synchronous
+ * offline fallback.
  */
-export const AI_TURN_MAX_TIME_MS = 600;
+export const AI_TURN_MAX_TIME_MS = 6_000;
 /** Prevent a nearly instant reply from hiding the human move animation. */
 export const AI_TURN_MIN_THINK_MS = 700;
 

@@ -46,7 +46,8 @@ public class AppActivity extends CocosActivity {
     private static void preparePikafishInBackground() {
         Thread worker = new Thread(() -> {
             try {
-                PikafishUtils.prepare();
+                String evalPath = PikafishUtils.prepare();
+                Log.i("XiangqiPikafish", "NNUE ready: " + evalPath);
             } catch (Throwable error) {
                 // x86_64 development builds intentionally use the JS fallback.
                 Log.w("XiangqiPikafish", "Engine resources unavailable", error);

@@ -141,14 +141,14 @@ describe('AiTurnController', () => {
     expect(harness.onMoveCommitted).toHaveBeenCalledTimes(1);
   });
 
-  it('caps a difficult level search budget before calling SimpleAi', async () => {
-    const harness = setup(5, 10_000);
+  it('preserves the master-level search budget before calling SimpleAi', async () => {
+    const harness = setup(5, 3_000);
     harness.controller.notifyHumanMove(firstHumanMove(harness.hud));
     await nextTask();
 
     expect(harness.ai.calls).toHaveLength(1);
-    expect(harness.ai.calls[0].options.timeMs).toBe(AI_TURN_MAX_TIME_MS);
-    expect(AI_TURN_MAX_TIME_MS).toBe(600);
+    expect(harness.ai.calls[0].options.timeMs).toBe(3_000);
+    expect(AI_TURN_MAX_TIME_MS).toBeGreaterThanOrEqual(3_000);
   });
 
   it('ignores repeated notifications and never runs two requests for one Black turn', async () => {
